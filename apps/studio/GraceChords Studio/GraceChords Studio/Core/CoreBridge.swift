@@ -86,6 +86,7 @@ final class CoreBridge {
     private let chordVariantsFunction: JSValue
     private let chordTokenFunction: JSValue
     private let pdfDraftFunction: JSValue
+    private let songDuplicatesFunction: JSValue
     private let sink: ExceptionSink
 
     /// Path of the bundle that was actually loaded — used by the spike's
@@ -145,6 +146,7 @@ final class CoreBridge {
         self.chordVariantsFunction = try Self.requireFunction(named: "chordVariantsJSON", on: namespace)
         self.chordTokenFunction = try Self.requireFunction(named: "chordToken", on: namespace)
         self.pdfDraftFunction = try Self.requireFunction(named: "pdfDraftJSON", on: namespace)
+        self.songDuplicatesFunction = try Self.requireFunction(named: "songDuplicatesJSON", on: namespace)
         self.sink = sink
     }
 
@@ -353,6 +355,17 @@ final class CoreBridge {
         let arguments = try jsValues([.string(json)])
         let result = try callReturningString(pdfDraftFunction, named: "pdfDraftJSON", arguments: arguments)
         return try decodeJSON(SongDraft.self, from: result, describedAs: "the imported song")
+    }
+
+    func songDuplicates(for form: SongForm, among candidates: [SongDuplicateCandidate]) throws -> [SongDuplicateMatch] {
+        let data = try JSONEncoder().encode(candidates)
+        let arguments = try jsValues([
+            .string(form.title),
+            .string(form.chordproContent),
+            .string(String(decoding: data, as: UTF8.self)),
+        ])
+        let result = try callReturningString(songDuplicatesFunction, named: "songDuplicatesJSON", arguments: arguments)
+        return try decodeJSON([SongDuplicateMatch].self, from: result, describedAs: "possible duplicate songs")
     }
 
     /// Interpolation values for the capo chip, or nil when the chip is hidden.

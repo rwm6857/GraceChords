@@ -116,6 +116,28 @@ struct SongsRepository {
 
     // MARK: - Editing
 
+    func fetchDuplicateCandidates() async throws -> [SongDuplicateCandidate] {
+        let pageSize = 200
+        var candidates: [SongDuplicateCandidate] = []
+        do {
+            while true {
+                let offset = candidates.count
+                let rows: [SongDuplicateCandidate] = try await client
+                    .from("songs")
+                    .select("slug, title, artist, status, chordpro_content")
+                    .eq("is_deleted", value: false)
+                    .order("id")
+                    .range(from: offset, to: offset + pageSize - 1)
+                    .execute()
+                    .value
+                candidates.append(contentsOf: rows)
+                if rows.count < pageSize { return candidates }
+            }
+        } catch {
+            throw Self.mapped(error)
+        }
+    }
+
     /// One song by id with every authoring column, or nil when there is no match.
     ///
     /// By id rather than slug because the editor can change the title, and a slug

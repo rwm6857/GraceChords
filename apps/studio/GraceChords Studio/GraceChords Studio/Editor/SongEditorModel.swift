@@ -177,6 +177,9 @@ final class SongEditorModel: ObservableObject {
     @Published private(set) var isSaving = false
     @Published var errorText: String?
     @Published var statusMessage: String?
+    @Published private(set) var duplicateMatches: [SongDuplicateMatch] = []
+    private var duplicateConfirmation: CheckedContinuation<Bool, Never>?
+    private var duplicateCheckCancelled = false
 
     // MARK: - PDF import
 
@@ -695,6 +698,18 @@ final class SongEditorModel: ObservableObject {
 
     // MARK: - Saving
 
+    func confirmDuplicateSave(_ confirmed: Bool) {
+        let confirmation = duplicateConfirmation
+        duplicateConfirmation = nil
+        duplicateMatches = []
+        confirmation?.resume(returning: confirmed)
+    }
+
+    func cancelDuplicateCheck() {
+        duplicateCheckCancelled = true
+        confirmDuplicateSave(false)
+    }
+
     /// Insert or update. Never changes `status` — see `SongWritePayload.init`.
     ///
     /// Editing a published song and saving leaves it published: silently
@@ -702,6 +717,7 @@ final class SongEditorModel: ObservableObject {
     /// library because someone fixed a typo, and this design has no review step to
     /// put it back. Publication moves only through `publish()` / `unpublish()`.
     func save() async {
+        guard !isSaving else { return }
         guard form.isSavable else {
             errorText = "Give this song a title before saving."
             return
@@ -712,6 +728,8 @@ final class SongEditorModel: ObservableObject {
         }
 
         isSaving = true
+        saveOutcome = .idle
+        duplicateCheckCancelled = false
         errorText = nil
         statusMessage = nil
         defer { isSaving = false }
@@ -731,14 +749,26 @@ final class SongEditorModel: ObservableObject {
                 let payload = SongWritePayload(form: form, slug: existingSlug, isInsert: false)
                 saved = try await services.songs.update(id: songID, with: payload)
             } else {
-                guard let newSlug = try await services.songs.uniqueSlug(for: form.title, bridge: bridge) else {
+                let newForm = form
+                let candidates = try await services.songs.fetchDuplicateCandidates()
+                guard !duplicateCheckCancelled, form == newForm else { return }
+                let matches = try bridge.songDuplicates(for: newForm, among: candidates)
+                if !matches.isEmpty {
+                    let approved: Bool = await withCheckedContinuation { continuation in
+                        duplicateConfirmation = continuation
+                        duplicateMatches = matches
+                    }
+                    guard approved, !duplicateCheckCancelled, form == newForm else { return }
+                }
+                guard let newSlug = try await services.songs.uniqueSlug(for: newForm.title, bridge: bridge) else {
                     errorText = """
                     This title cannot be turned into a web address. \
                     Add at least one letter or number to it.
                     """
                     return
                 }
-                let payload = SongWritePayload(form: form, slug: newSlug, isInsert: true)
+                guard !duplicateCheckCancelled, form == newForm else { return }
+                let payload = SongWritePayload(form: newForm, slug: newSlug, isInsert: true)
                 saved = try await services.songs.insert(payload)
             }
 
@@ -750,11 +780,13 @@ final class SongEditorModel: ObservableObject {
             clearDraft()
             statusMessage = status == .published ? "Saved." : "Draft saved."
             await logAudit(.directSave, for: saved)
+            saveOutcome = .succeeded
             onSaved?(saved)
         } catch SongsRepositoryError.sessionExpired {
             onSessionExpired?()
         } catch {
             errorText = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            saveOutcome = .failed
         }
     }
 

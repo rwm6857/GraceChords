@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { supabase } from '../../lib/supabase'
-import { submitSongSuggestion, canDirectWrite } from '@gracechords/core'
+import { submitSongSuggestion, canDirectWrite, deriveUniqueSlug } from '@gracechords/core'
 import { useAuth } from '../../hooks/useAuth'
 import { useRole } from '../../hooks/useRole'
 import { showToast } from '../../utils/app/toast'
@@ -13,6 +13,8 @@ import MobileInfoTab from '../../components/editor/mobile/MobileInfoTab'
 import MobileLyricsTab from '../../components/editor/mobile/MobileLyricsTab'
 import MobileDetailsTab from '../../components/editor/mobile/MobileDetailsTab'
 import LivePreviewModal from '../../components/editor/LivePreviewModal'
+import SongDuplicateDialog from '../../components/editor/SongDuplicateDialog'
+import useSongDuplicateCheck from '../../components/editor/useSongDuplicateCheck'
 import '../../styles/mobile-editor.css'
 
 const BLANK_FORM = {
@@ -29,14 +31,6 @@ const BLANK_FORM = {
   chordpro_content: '',
   stem_slug: '',
   gracetracks_url: '',
-}
-
-function slugify(title) {
-  return (title || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '')
 }
 
 const TAB_OPTIONS = [
@@ -63,6 +57,7 @@ export default function MobileEditorPage() {
   const [notFound, setNotFound] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [backSheet, setBackSheet] = useState(false)
+  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, slugParam)
 
   // ---- Load song ----
   useEffect(() => {
@@ -144,21 +139,9 @@ export default function MobileEditorPage() {
     })
   }
 
-  async function deriveUniqueSlug(title, currentId) {
-    const base = slugify(title)
-    if (!base) return ''
-    let candidate = base
-    let n = 2
-    while (true) {
-      const { data } = await supabase
-        .from('songs').select('id').eq('slug', candidate).maybeSingle()
-      if (!data || data.id === currentId) return candidate
-      candidate = `${base}_${n++}`
-    }
-  }
-
   // ---- Save — returns true on success ----
-  async function handleSave() {
+  async function handleSave({ exitAfterSave = false } = {}) {
+    if (saving || (!isNewSong && !song)) return false
     setSubmitted(true)
     const errors = {}
     if (!formValues.title?.trim()) errors.title = 'Required'
@@ -168,10 +151,9 @@ export default function MobileEditorPage() {
       setTab('info')
       return false
     }
-    if (saving) return false
     setSaving(true)
 
-    const isNew = !song
+    const isNew = isNewSong
     const payload = { ...formValues }
 
     try {
@@ -184,17 +166,17 @@ export default function MobileEditorPage() {
             personalSongId: null,
           })
         } catch (err) {
-          showToast(`Error: ${err.message}`); setSaving(false); return false
+          showToast(`Error: ${err.message}`); return false
         }
         await writeAuditLog('suggestion_submitted', song?.id, song?.slug, formValues.title, payload, null)
         showToast('Suggestion submitted for review')
         setIsDirty(false)
         setSavedFormValues(formValues)
-        setSaving(false)
         return true
 
       } else {
-        const slug = await deriveUniqueSlug(payload.title, song?.id)
+        if (isNew && !await confirmNewSong()) return false
+        const slug = await deriveUniqueSlug(supabase, payload.title, { currentId: song?.id })
         const upsertPayload = {
           title: payload.title,
           artist: payload.artist || null,
@@ -215,31 +197,28 @@ export default function MobileEditorPage() {
         }
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
-        const { data: savedSong, error } = await supabase
-          .from('songs')
-          .upsert(upsertPayload, { onConflict: 'slug' })
-          .select()
-          .single()
+        const songs = supabase.from('songs')
+        const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
+        const { data: savedSong, error } = await write.select().single()
 
-        if (error) { showToast(`Error saving: ${error.message}`); setSaving(false); return false }
+        if (error) { showToast(`Error saving: ${error.message}`); return false }
 
         await writeAuditLog('direct_save', savedSong.id, savedSong.slug, savedSong.title, upsertPayload, null)
         showToast('Song saved')
         setIsDirty(false)
         setSong(savedSong)
         setSavedFormValues(formValues)
-        setSaving(false)
-        if (isNew && savedSong.slug) {
+        if (isNew && savedSong.slug && !exitAfterSave) {
           navigate(`/portal/editor/${savedSong.slug}`, { replace: true })
         }
         return true
       }
     } catch (err) {
-      showToast(`Unexpected error: ${err.message}`)
+      showToast(`Error saving song: ${err.message}`)
+      return false
+    } finally {
+      setSaving(false)
     }
-
-    setSaving(false)
-    return false
   }
 
   function handleBack() {
@@ -252,7 +231,7 @@ export default function MobileEditorPage() {
 
   async function handleSaveAndExit() {
     setBackSheet(false)
-    const ok = await handleSave()
+    const ok = await handleSave({ exitAfterSave: true })
     if (ok) navigate('/portal/editor')
   }
 
@@ -284,16 +263,18 @@ export default function MobileEditorPage() {
         <title>{song ? `Edit: ${song.title}` : 'New Song'} – GraceChords</title>
       </Helmet>
 
+      {duplicateWarning && <SongDuplicateDialog {...duplicateWarning} />}
+
       {/* Header */}
       <div className="gc-me-header">
-        <button type="button" className="gc-me-header__back" onClick={handleBack} aria-label="Back">
+        <button type="button" className="gc-me-header__back" onClick={handleBack} aria-label="Back" disabled={saving}>
           <ChevronLeftIcon size={20} />
         </button>
         <span className="gc-me-header__title">{headerTitle}</span>
         <button
           type="button"
           className={`gc-btn gc-btn--primary gc-btn--sm${hasErrors ? ' gc-btn--soft-disabled' : ''}`}
-          onClick={handleSave}
+          onClick={() => handleSave()}
           disabled={saving}
         >
           {saveLabel}

@@ -36,6 +36,7 @@ var GraceChordsCore = (() => {
     roleOrderJSON: () => roleOrderJSON,
     sectionPresetsJSON: () => sectionPresetsJSON,
     slugify: () => slugify2,
+    songDuplicatesJSON: () => songDuplicatesJSON,
     stepsBetween: () => stepsBetween2,
     transpose: () => transpose,
     wrapSectionJSON: () => wrapSectionJSON
@@ -723,9 +724,9 @@ ${endDir}
     if (/[{}]/.test(trimmed)) return false;
     if (/[0-9]/.test(trimmed)) return false;
     if (classifyLine(trimmed) !== "lyrics") return false;
-    const words = trimmed.replace(/^(words?|music|by|and)\s+/i, "").split(/\s+/).filter((w) => !/^[/&,·|-]+$/.test(w));
-    if (words.length < 2 || words.length > 12) return false;
-    return words.filter((w) => /^[A-Z]/.test(w)).length >= 2;
+    const words2 = trimmed.replace(/^(words?|music|by|and)\s+/i, "").split(/\s+/).filter((w) => !/^[/&,·|-]+$/.test(w));
+    if (words2.length < 2 || words2.length > 12) return false;
+    return words2.filter((w) => /^[A-Z]/.test(w)).length >= 2;
   }
   var RX_KEY_ANYWHERE = /\bkey\s*[:\-–]\s*([A-G][b#♭♯]?\s*(?:m|min|minor|maj|major)?)(?![a-z])/i;
   var RX_TEMPO_ANYWHERE = /\btempo\s*[:\-–]\s*(\d{2,3})\b/i;
@@ -904,22 +905,22 @@ ${endDir}
   }
   function alignChordWordsToLyrics(chordLine, lyricLine) {
     const text = lyricLine.text;
-    const lyricWords = lyricLine.words.filter((w) => w.end > w.start && w.end <= text.length);
+    const lyricWords2 = lyricLine.words.filter((w) => w.end > w.start && w.end <= text.length);
     const chordWords = chordLine.words.filter((w) => isChordToken(w.text)).slice().sort((a, b) => a.x - b.x);
     if (chordWords.length === 0) return { line: text, inserted: 0, suspiciousInsertions: 0 };
-    if (lyricWords.length === 0) return alignChordLineToLyrics(chordLine.text, text);
+    if (lyricWords2.length === 0) return alignChordLineToLyrics(chordLine.text, text);
     const insertions = [];
     let suspicious = 0;
     let lastIndex = 0;
     let lastOffset = -1;
     for (const chord of chordWords) {
       const center = chord.x + chord.w / 2;
-      let index = lyricWords.findIndex((w) => center >= w.x && center <= w.x + w.w);
+      let index = lyricWords2.findIndex((w) => center >= w.x && center <= w.x + w.w);
       if (index === -1) {
         index = 0;
         let bestDistance = Number.POSITIVE_INFINITY;
-        for (let i = 0; i < lyricWords.length; i += 1) {
-          const w = lyricWords[i];
+        for (let i = 0; i < lyricWords2.length; i += 1) {
+          const w = lyricWords2[i];
           const distance = Math.abs(center - (w.x + w.w / 2));
           if (distance < bestDistance) {
             bestDistance = distance;
@@ -929,7 +930,7 @@ ${endDir}
       }
       if (index < lastIndex) index = lastIndex;
       lastIndex = index;
-      const word = lyricWords[index];
+      const word = lyricWords2[index];
       let offset = word.start;
       const wantsMidWord = word.w > 0 && center > word.x + word.w * 0.25;
       if (wantsMidWord) {
@@ -956,7 +957,7 @@ ${endDir}
         if (!placed && word.end - word.start >= MID_WORD_MINIMUM_LENGTH) suspicious += 1;
       }
       if (offset <= lastOffset) {
-        const next = lyricWords.find((w) => w.start > lastOffset);
+        const next = lyricWords2.find((w) => w.start > lastOffset);
         offset = next ? next.start : text.length;
       }
       lastOffset = offset;
@@ -1254,8 +1255,59 @@ ${endDir}
     return { chordpro: out.join("\n").trim(), sections };
   }
 
+  // packages/core/src/songs/songDuplicates.ts
+  var MIN_LYRIC_WORDS = 12;
+  function words(text) {
+    return text.normalize("NFKC").toLowerCase().replace(/['’]/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  }
+  function lyricWords(chordpro) {
+    const { sections } = parseChordProOrLegacy(chordpro);
+    return words(sections.flatMap((section) => section.lines.map((line) => line.lyrics)).join("\n"));
+  }
+  function lyricSimilarity(a, b) {
+    const length = Math.max(a.length, b.length);
+    const maxEdits = Math.floor(length / 10);
+    if (Math.min(a.length, b.length) < MIN_LYRIC_WORDS || Math.abs(a.length - b.length) > maxEdits) return 0;
+    const outsideBand = maxEdits + 1;
+    let previous = new Uint32Array(b.length + 1).fill(outsideBand);
+    let current = new Uint32Array(b.length + 1);
+    for (let j = 0; j <= maxEdits; j++) previous[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      const start = Math.max(1, i - maxEdits);
+      const end = Math.min(b.length, i + maxEdits);
+      current[start - 1] = start === 1 ? i : outsideBand;
+      for (let j = start; j <= end; j++) {
+        const substitution = previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+        current[j] = Math.min(substitution, previous[j] + 1, current[j - 1] + 1);
+      }
+      if (end < b.length) current[end + 1] = outsideBand;
+      const completed = current;
+      current = previous;
+      previous = completed;
+    }
+    const edits = previous[b.length];
+    return edits <= maxEdits ? 1 - edits / length : 0;
+  }
+  function findSongDuplicates(song, candidates) {
+    const title = words(song.title).join(" ");
+    const lyrics = lyricWords(song.chordpro_content ?? "");
+    const matches = [];
+    for (const candidate of candidates) {
+      const titleMatch = title !== "" && title === words(candidate.title).join(" ");
+      const lyricsSimilarity = lyrics.length >= MIN_LYRIC_WORDS ? lyricSimilarity(lyrics, lyricWords(candidate.chordpro_content ?? "")) : 0;
+      if (titleMatch || lyricsSimilarity) {
+        const { slug, title: title2, artist, status } = candidate;
+        matches.push({ slug, title: title2, artist, status, titleMatch, lyricsSimilarity });
+      }
+    }
+    return matches.sort((a, b) => b.lyricsSimilarity - a.lyricsSimilarity || Number(b.titleMatch) - Number(a.titleMatch));
+  }
+
   // apps/studio/js/entry.mjs
   var STYLES = ["letters", "solfege"];
+  function songDuplicatesJSON(title, chordpro, candidatesJSON) {
+    return JSON.stringify(findSongDuplicates({ title, chordpro_content: chordpro }, JSON.parse(candidatesJSON)));
+  }
   function transpose(sym, steps, preferFlat = false) {
     if (typeof sym !== "string" || sym.length === 0) {
       throw new TypeError(`transpose: sym must be a non-empty string, got ${describe(sym)}`);

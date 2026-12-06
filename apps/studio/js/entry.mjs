@@ -20,8 +20,13 @@ import {
 } from '@gracechords/core/chordpro/editing.ts'
 import { getDiatonicChords } from '@gracechords/core/chordpro/diatonicChords.js'
 import { buildSongDraft } from '@gracechords/core/songs/pdfImport.ts'
+import { findSongDuplicates } from '@gracechords/core/songs/songDuplicates.ts'
 
 const STYLES = ['letters', 'solfege']
+
+export function songDuplicatesJSON(title, chordpro, candidatesJSON) {
+  return JSON.stringify(findSongDuplicates({ title, chordpro_content: chordpro }, JSON.parse(candidatesJSON)))
+}
 
 /**
  * Transpose a chord symbol, preserving its original accidental spelling.
