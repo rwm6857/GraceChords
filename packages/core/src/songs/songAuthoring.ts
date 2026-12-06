@@ -6,6 +6,7 @@
 // in core means both editors validate and serialize identically.
 
 import { parseChordProOrLegacy } from '../chordpro/parser'
+import { normalizeLanguageCode } from './songCatalog'
 import { serializeChordPro } from '../chordpro/serialize'
 
 export type SongForm = {
@@ -38,7 +39,7 @@ export const BLANK_SONG_FORM: SongForm = {
 
 export const TIME_SIGNATURES = ['4/4', '3/4', '2/4', '6/8']
 
-export const LANGUAGE_OPTIONS = ['', 'English', 'Turkish', 'Spanish', 'Arabic', 'Korean', 'Other']
+export const LANGUAGE_OPTIONS = ['', 'en', 'es', 'ko', 'tr']
 
 export type SongFormErrors = {
   title?: string
@@ -72,7 +73,7 @@ export function songRowToForm(row: Record<string, any> | null | undefined): Song
     time_signature: r.time_signature || '',
     country: r.country || '',
     youtube_id: r.youtube_id || '',
-    language: r.language || '',
+    language: r.language ? normalizeLanguageCode(r.language) : '',
     pptx_url: r.pptx_url || '',
     tags: Array.isArray(r.tags) ? r.tags : [],
     chordpro_content: r.chordpro_content || '',
@@ -94,7 +95,7 @@ export function formToSongRow(form: SongForm): Record<string, any> {
     time_signature: form.time_signature || null,
     country: form.country || null,
     youtube_id: form.youtube_id || null,
-    language: form.language || null,
+    language: normalizeLanguageCode(form.language),
     pptx_url: form.pptx_url || null,
     tags: Array.isArray(form.tags) ? form.tags : [],
     chordpro_content: form.chordpro_content || '',
@@ -149,4 +150,9 @@ export function canonicalizeForm(form: SongForm): SongForm {
     // Never let a parse hiccup block a save — keep the raw body.
     return form
   }
+}
+
+export function translationSongForm(source: Record<string, any>): SongForm {
+  const { artist, default_key, tempo, time_signature, country, tags } = songRowToForm(source)
+  return { ...BLANK_SONG_FORM, artist, default_key, tempo, time_signature, country, tags: [...tags] }
 }

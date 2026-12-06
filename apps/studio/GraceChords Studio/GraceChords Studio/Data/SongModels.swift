@@ -84,8 +84,14 @@ struct SongListItem: Codable, Identifiable, Hashable {
 
     var isDraft: Bool { status == .draft }
 
+    let language: String?
+
+    let songGroupID: String?
+
     enum CodingKeys: String, CodingKey {
         case id, slug, title, artist, tags, tempo, status
+        case songGroupID = "song_group_id"
+        case language
         case defaultKey = "default_key"
         case timeSignature = "time_signature"
         case createdAt = "created_at"
@@ -106,8 +112,14 @@ struct SongDetail: Codable, Identifiable, Hashable {
 
     var isDraft: Bool { status == .draft }
 
+    let language: String?
+
+    let songGroupID: String?
+
     enum CodingKeys: String, CodingKey {
         case id, slug, title, artist, tempo, status
+        case songGroupID = "song_group_id"
+        case language
         case defaultKey = "default_key"
         case timeSignature = "time_signature"
         case chordproContent = "chordpro_content"
@@ -136,12 +148,29 @@ struct SongEditable: Codable, Identifiable, Hashable {
     let chordproContent: String?
     let status: SongStatus
 
+    let songGroupID: String?
+
     enum CodingKeys: String, CodingKey {
         case id, slug, title, artist, tempo, country, language, tags, status
+        case songGroupID = "song_group_id"
         case defaultKey = "default_key"
         case timeSignature = "time_signature"
         case youtubeID = "youtube_id"
         case pptxURL = "pptx_url"
         case chordproContent = "chordpro_content"
+    }
+}
+
+
+extension SongListItem {
+    var languageCode: String { language ?? "en" }
+}
+
+enum SongLanguages {
+    static let labels = ["en": "English", "es": "Español", "ko": "한국어", "tr": "Türkçe", "ar": "العربية"]
+
+    static func label(_ language: String?) -> String {
+        let code = language ?? "en"
+        return labels[code] ?? code.uppercased()
     }
 }

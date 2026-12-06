@@ -1,12 +1,34 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import { fetchSongList, getLanguageChipLabel } from '@gracechords/core'
+import { supabase } from '../../lib/supabase'
+import { useRole } from '../../hooks/useRole'
+import SuggestionReviewPanel from '../../components/editor/SuggestionReviewPanel'
 import { useSongs } from '../../hooks/useSongs'
 import { ChevronRightIcon } from '../../components/Icons'
 import '../../styles/mobile-editor.css'
 
 export default function MobilePortalPage() {
-  const { songs } = useSongs()
+  const { songs: publishedSongs } = useSongs()
+  const { isAtLeast } = useRole()
+  const editor = isAtLeast('editor')
+  const [editorSongs, setEditorSongs] = useState(null)
+  const songs = editor && editorSongs ? editorSongs : publishedSongs
+  useEffect(() => {
+    if (!editor) return
+    let active = true
+    fetchSongList(supabase, { columns: 'id, slug, title, artist, default_key, language, status' })
+      .then(rows => {
+        if (active) setEditorSongs(rows.map(row => ({
+          ...row,
+          id: row.slug,
+          authors: row.artist ? [row.artist] : [],
+          originalKey: row.default_key,
+        })))
+      }).catch(() => { if (active) setEditorSongs(null) })
+    return () => { active = false }
+  }, [editor])
   const [search, setSearch] = useState('')
 
   const filtered = useMemo(() => {
@@ -57,6 +79,8 @@ export default function MobilePortalPage() {
           >
             <span className="gc-me-portal__row-title">{s.title}</span>
             <span className="gc-me-portal__row-meta">
+              {s.status === 'draft' ? <span className="gc-tag gc-tag--gray">Draft</span> : null}
+              {s.language && s.language !== 'en' ? <span>{getLanguageChipLabel(s.language)}</span> : null}
               {s.originalKey && (
                 <span className="gc-me-portal__row-key">{s.originalKey}</span>
               )}
@@ -65,6 +89,8 @@ export default function MobilePortalPage() {
           </Link>
         ))}
       </div>
+
+      {editor && <SuggestionReviewPanel />}
 
       <Link to="/portal/editor/_new_" className="gc-me-portal__fab" aria-label="New Song">
         +

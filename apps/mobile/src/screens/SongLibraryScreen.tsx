@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Crypto from 'expo-crypto'
-import { BLANK_SONG_FORM } from '@gracechords/core'
+import { BLANK_SONG_FORM, chooseSongChart, getLanguageChipLabel, groupSongRows, normalizeLanguageCode } from '@gracechords/core'
 import Screen from '../components/Screen'
 import ListRow from '../components/ListRow'
 import SectionHeader from '../components/SectionHeader'
@@ -25,13 +25,14 @@ import { useTheme } from '../theme/ThemeProvider'
 import { useIsTabletWidth } from '../lib/useIsTabletWidth'
 import { chunkRows } from '../lib/gridRows'
 import { useSongList, type Song } from '../lib/useSongList'
-import { songMatchRank } from '../lib/songSearch'
+import { songChartMatchRank } from '../lib/songSearch'
 import {
   buildSectionListLayout,
   cellLayoutAt,
   listRowHeight,
   sectionHeaderHeight,
 } from '../lib/listRowMetrics'
+import { useAppDefaults } from '../lib/defaults'
 import { upsertDraft } from '../lib/drafts/draftsStore'
 
 // A list entry is one song (phone, single-column) or a grid row of songs
@@ -114,7 +115,9 @@ function buildSections(songs: Song[], sortKey: SortKey, sortDir: SortDir, tx: Tr
 
 export default function SongLibraryScreen() {
   const t = useTheme()
-  const { t: tx } = useTranslation(['song', 'common', 'errors'])
+  const { t: tx, i18n } = useTranslation(['song', 'common', 'errors', 'songLanguages'])
+  const { songLanguage } = useAppDefaults()
+  const preferredLanguage = songLanguage || i18n.resolvedLanguage
   const router = useRouter()
   const { songs, loading, error, reload } = useSongList()
   const insets = useSafeAreaInsets()
@@ -133,6 +136,7 @@ export default function SongLibraryScreen() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>('title')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const [language, setLanguage] = useState('')
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set())
 
   const inputRef = useRef<TextInput>(null)
@@ -144,14 +148,28 @@ export default function SongLibraryScreen() {
     return [...set].sort()
   }, [songs])
 
+  const languages = useMemo(() => [...new Set(songs.map(song => normalizeLanguageCode(song.language)))].sort(), [songs])
+  const chartCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const group of groupSongRows(songs)) {
+      if (group[0]?.song_group_id) counts.set(group[0].song_group_id, group.length)
+    }
+    return counts
+  }, [songs])
   const tagFiltered = useMemo(() => {
-    if (selectedTags.size === 0) return songs
-    return songs.filter((s) => (s.tags ?? []).some((tag) => selectedTags.has(tag)))
+    const filtered = selectedTags.size
+      ? songs.filter(s => (s.tags ?? []).some(tag => selectedTags.has(tag)))
+      : songs
+    return groupSongRows(filtered)
   }, [songs, selectedTags])
+  const libraryRows = useMemo(() => tagFiltered.flatMap(group => {
+    const chart = chooseSongChart(group, { preferred: preferredLanguage, language })
+    return chart ? [chart] : []
+  }), [tagFiltered, preferredLanguage, language])
 
   const sections = useMemo(
-    () => buildSections(tagFiltered, sortKey, sortDir, tx),
-    [tagFiltered, sortKey, sortDir, tx],
+    () => buildSections(libraryRows, sortKey, sortDir, tx),
+    [libraryRows, sortKey, sortDir, tx],
   )
 
   // Presentation-only chunking for the tablet grid: each section's songs
@@ -181,7 +199,7 @@ export default function SongLibraryScreen() {
       const songs = Array.isArray(row) ? row : [row]
       return listRowHeight(
         {
-          subtitle: Array.isArray(row) || songs.some((s) => Boolean(s.artist)),
+          subtitle: Array.isArray(row) || songs.some((s) => Boolean(s.artist) || languages.length > 1),
           key: songs.some((s) => Boolean(s.default_key)),
           meta: songs.some((s) => Boolean(s.time_signature)),
         },
@@ -193,7 +211,7 @@ export default function SongLibraryScreen() {
       header: (section) => (section.title ? headerHeight : 0),
       item: rowHeight,
     })
-  }, [displaySections, fontScale])
+  }, [displaySections, fontScale, languages.length])
 
   const getItemLayout = useCallback(
     (_data: unknown, index: number) => cellLayoutAt(cellLayout, index),
@@ -204,12 +222,16 @@ export default function SongLibraryScreen() {
   const results = useMemo(() => {
     if (!trimmedQuery) return []
     // Rank title matches above tag-only matches, then alphabetically within each.
-    return tagFiltered
-      .map((s) => ({ s, rank: songMatchRank(s, trimmedQuery) }))
-      .filter((x) => x.rank !== null)
-      .sort((a, b) => a.rank! - b.rank! || byTitle(a.s, b.s))
-      .map((x) => x.s)
-  }, [tagFiltered, trimmedQuery])
+    return tagFiltered.flatMap(group => {
+      const chart = chooseSongChart(group, {
+        preferred: preferredLanguage,
+        language,
+        rank: item => songChartMatchRank(item, trimmedQuery) ?? Infinity,
+      })
+      const rank = chart && songChartMatchRank(chart, trimmedQuery)
+      return chart && rank !== null ? [{ chart, rank }] : []
+    }).sort((a, b) => a.rank! - b.rank! || byTitle(a.chart, b.chart)).map(item => item.chart)
+  }, [tagFiltered, trimmedQuery, preferredLanguage, language])
 
   const resultRows: LibraryRow[] = useMemo(
     () => (columns === 1 ? results : chunkRows(results, columns)),
@@ -223,7 +245,7 @@ export default function SongLibraryScreen() {
     return set
   }, [sections, showScrubber])
 
-  const filterActive = sortKey !== 'title' || sortDir !== 'asc' || selectedTags.size > 0
+  const filterActive = sortKey !== 'title' || sortDir !== 'asc' || selectedTags.size > 0 || Boolean(language)
 
   function openSong(song: Song) {
     router.push({
@@ -271,6 +293,7 @@ export default function SongLibraryScreen() {
   }
 
   function resetFilters() {
+    setLanguage('')
     setSortKey('title')
     setSortDir('asc')
     setSelectedTags(new Set())
@@ -300,6 +323,12 @@ export default function SongLibraryScreen() {
   // One renderer for both lists: a single song renders the row exactly as the
   // phone list always has; a chunk renders a full-width grid row of flex-equal
   // cells, the last row padded with empty cells so columns stay aligned.
+  function rowSubtitle(song: Song) {
+    const count = song.song_group_id ? chartCounts.get(song.song_group_id) || 1 : 1
+    return [song.artist, languages.length > 1 ? getLanguageChipLabel(song.language) : '',
+      count > 1 ? tx('songLanguages:languages', { count }) : ''].filter(Boolean).join(' · ')
+  }
+
   function renderRow({ item }: { item: LibraryRow }) {
     if (Array.isArray(item)) {
       return (
@@ -310,7 +339,7 @@ export default function SongLibraryScreen() {
                 title={song.title}
                 // Artist-less songs keep a blank subtitle line so every cell in
                 // a grid row is the same height and the hairlines align.
-                subtitle={song.artist || ' '}
+                subtitle={rowSubtitle(song) || ' '}
                 badge={songBadge(song.source, song.reviewStatus)}
                 {...rowMeta(song)}
                 onPress={() => openSong(song)}
@@ -326,7 +355,7 @@ export default function SongLibraryScreen() {
     return (
       <ListRow
         title={item.title}
-        subtitle={item.artist}
+        subtitle={rowSubtitle(item)}
         badge={songBadge(item.source, item.reviewStatus)}
         {...rowMeta(item)}
         onPress={() => openSong(item)}
@@ -553,7 +582,10 @@ export default function SongLibraryScreen() {
         selectedTags={selectedTags}
         onToggleTag={toggleTag}
         onReset={resetFilters}
-        resultCount={tagFiltered.length}
+        languages={languages}
+        language={language}
+        onLanguage={setLanguage}
+        resultCount={libraryRows.length}
       />
     </Screen>
   )

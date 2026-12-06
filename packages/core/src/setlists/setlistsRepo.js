@@ -50,13 +50,13 @@ function isMissingPersonalSchema(err) {
 const SETLIST_SELECT_PERSONAL =
   'id, name, service_date, updated_at, ' +
   'setlist_songs(id, song_id, personal_song_id, verse_ref, position, key_override, notes, ' +
-  'songs(slug, title, artist, default_key, tempo, time_signature), ' +
-  'personal_songs(slug, title, artist, default_key, tempo, time_signature))'
+  'songs(slug, title, artist, default_key, tempo, time_signature, language), ' +
+  'personal_songs(slug, title, artist, default_key, tempo, time_signature, language))'
 
 const SETLIST_SELECT_LEGACY =
   'id, name, service_date, updated_at, ' +
   'setlist_songs(id, song_id, position, key_override, notes, ' +
-  'songs(slug, title, artist, default_key, tempo, time_signature))'
+  'songs(slug, title, artist, default_key, tempo, time_signature, language))'
 
 export async function fetchSetlist(client, setlistId) {
   // Embed each entry's song metadata so the builder/performer can render rows
@@ -149,7 +149,7 @@ export async function createSetlist(client, opts = {}) {
  *
  * @param {import('@supabase/supabase-js').SupabaseClient} client
  * @param {string} setlistId
- * @param {{ name?: string, serviceDate?: string|null, songs?: Array<{ id: string, toKey?: string|null }> }} input
+ * @param {{ name?: string, serviceDate?: string|null, songs?: Array<{ id: string, toKey?: string|null, notes?: string|null }> }} input
  */
 export async function updateSetlist(client, setlistId, input = {}) {
   const { error: updateError } = await client
@@ -182,7 +182,7 @@ export async function updateSetlist(client, setlistId, input = {}) {
         setlist_id: setlistId,
         position: i,
         key_override: song.toKey || null,
-        notes: null,
+        notes: song.notes ?? null,
       }
       if (isVerse) row.verse_ref = song.id
       else if (isPersonal) row.personal_song_id = song.id.slice('personal:'.length)
@@ -224,7 +224,7 @@ export async function duplicateSetlist(client, setlistId, name) {
     await updateSetlist(client, created.id, {
       name,
       serviceDate: source.service_date,
-      songs: source.entries.map((entry) => ({ id: entry.song_id, toKey: entry.toKey })),
+      songs: source.entries.map((entry) => ({ id: entry.song_id, toKey: entry.toKey, notes: entry.notes })),
     })
   }
 

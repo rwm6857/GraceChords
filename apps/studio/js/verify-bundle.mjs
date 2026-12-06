@@ -571,8 +571,8 @@ console.log('\nslugify parity (bundle vs. songs/slug.ts):')
     'Multiple   Spaces',
     'Hyphen-ated Title',
     'Ya Rabbi Yasu',
-    'Türkçe Şarkı',           // non-ASCII: every letter is stripped
-    '日本語',                   // fully non-ASCII → '' (no slug derivable)
+    'Türkçe Şarkı',
+    '주 예수',
     '!!!',                     // punctuation only → ''
     '',
     'Song 2',
@@ -591,11 +591,12 @@ console.log('\nslugify parity (bundle vs. songs/slug.ts):')
   }
   // The contract Swift depends on before writing a row: no alphanumerics means no
   // slug, and songs.slug is UNIQUE NOT NULL, so the caller must refuse to insert.
-  for (const title of ['', '!!!', '日本語', '   ']) {
+  for (const title of ['', '!!!', '   ']) {
     if (namespace.slugify(title) !== '') {
       fail(`slugify(${JSON.stringify(title)}) should be '' so callers can refuse the write`)
     }
   }
+  if (!/^song_[a-f0-9]+$/.test(namespace.slugify('주 예수'))) fail('Hangul titles must get a stable ASCII slug')
   console.log(`PASS  unslugifiable titles all yield '' (the "refuse to insert" signal)`)
 }
 
@@ -804,6 +805,16 @@ for (const [label, call] of [
     fail(`empty document threw — ${err.message}`)
   }
 }
+
+const multilingual = [
+  { id: 'en', title: 'Song', language: 'en', song_group_id: 'group' },
+  { id: 'es', title: 'Canción', language: 'es', song_group_id: 'group' },
+  { id: 'ko', title: '찬송', language: 'ko' },
+]
+const selectedCharts = namespace.catalogChartIDsJSON(JSON.stringify(multilingual), 'es-ES', '', '{}')
+if (selectedCharts !== JSON.stringify(['es', 'ko'])) fail('catalogChartIDsJSON must prefer locale and retain standalone songs')
+const koreanCharts = namespace.catalogChartIDsJSON(JSON.stringify(multilingual), 'en', 'ko', '{}')
+if (koreanCharts !== JSON.stringify(['ko'])) fail('catalogChartIDsJSON must apply the strict language filter')
 
 console.log('\nsongDuplicatesJSON:')
 {

@@ -55,6 +55,7 @@ const { data: songs, error: songsError } = await supabase
   .from('songs')
   .select('title, artist, slug, updated_at')
   .eq('is_deleted', false)
+  .eq('status', 'published')
   .order('title')
 
 if (songsError) {

@@ -181,6 +181,21 @@ struct SongViewerView: View {
             }
             // Subtitle row: artist · Key pill · time signature · BPM.
             HStack(spacing: GCSpacing.sm) {
+                if model.translations.count > 1 {
+                    Menu(SongLanguages.label(song.language)) {
+                        ForEach(model.translations) { chart in
+                            Button {
+                                Task { await model.changeChart(to: chart) }
+                            } label: {
+                                Label("\(SongLanguages.label(chart.language)) · \(chart.title)",
+                                      systemImage: chart.id == song.id ? "checkmark" : "music.note")
+                            }
+                        }
+                    }
+                    .accessibilityLabel("Chart language")
+                } else {
+                    Text(SongLanguages.label(song.language)).gcTextStyle(.rowMeta)
+                }
                 if let artist = song.artist, !artist.isEmpty {
                     Text(artist)
                         .gcTextStyle(.rowSubtitle)

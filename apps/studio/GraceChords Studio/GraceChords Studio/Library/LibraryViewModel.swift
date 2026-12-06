@@ -17,6 +17,10 @@ import Foundation
 @MainActor
 final class LibraryViewModel: ObservableObject {
     @Published var query = ""
+    @Published var songLanguageFilter = ""
+    @Published var preferredSongLanguage = UserDefaults.standard.string(forKey: "preferredSongLanguage") ?? "" {
+        didSet { UserDefaults.standard.set(preferredSongLanguage, forKey: "preferredSongLanguage") }
+    }
     @Published var selectedSlug: String?
     @Published var sortKey: SortKey = .title
     @Published var sortDirection: SortDirection = .ascending
@@ -30,10 +34,12 @@ final class LibraryViewModel: ObservableObject {
     @Published private(set) var sessionExpired = false
 
     private let repository: SongsRepository
+    private let bridge: CoreBridge?
     private var hasLoaded = false
 
-    init(repository: SongsRepository) {
+    init(repository: SongsRepository, bridge: CoreBridge?) {
         self.repository = repository
+        self.bridge = bridge
     }
 
     /// Every tag present in the catalog, sorted — the filter list's contents.
@@ -61,6 +67,26 @@ final class LibraryViewModel: ObservableObject {
             .map(\.key)
     }
 
+    var songLanguages: [String] {
+        Set(songs.filter { !$0.isDraft }.map(\.languageCode)).sorted()
+    }
+
+    func languageCount(for song: SongListItem) -> Int {
+        guard let groupID = song.songGroupID else { return 1 }
+        return songs.filter { !$0.isDraft && $0.songGroupID == groupID }.count
+    }
+
+    private func visibleCharts(_ songs: [SongListItem], ranks: [String: Int] = [:]) -> [SongListItem] {
+        let filtered = songs.filter { !$0.isDraft }
+        let preference = preferredSongLanguage.isEmpty ? (Locale.preferredLanguages.first ?? "en") : preferredSongLanguage
+        guard let ids = try? bridge?.catalogChartIDs(filtered, preferred: preference, language: songLanguageFilter, ranks: ranks)
+        else {
+            return filtered.filter { songLanguageFilter.isEmpty || $0.languageCode == songLanguageFilter }
+        }
+        let byID = Dictionary(uniqueKeysWithValues: filtered.map { ($0.id, $0) })
+        return ids.compactMap { byID[$0] }
+    }
+
     /// The catalog with the tag filter applied. Search and grouping both work from
     /// here, so a tag filter narrows results as well as sections — mobile's order
     /// of operations.
@@ -73,7 +99,7 @@ final class LibraryViewModel: ObservableObject {
 
     /// Whether any filter or non-default sort is active, for the toolbar accent.
     var isFilterActive: Bool {
-        sortKey != .title || sortDirection != .ascending || !selectedTags.isEmpty
+        sortKey != .title || sortDirection != .ascending || !selectedTags.isEmpty || !songLanguageFilter.isEmpty
     }
 
     var isSearching: Bool {
@@ -83,7 +109,7 @@ final class LibraryViewModel: ObservableObject {
     /// Grouped sections for the active sort. Used when not searching; a search
     /// replaces the grouping with a flat ranked list, as on mobile.
     var sections: [LibrarySection] {
-        LibrarySort.sections(for: tagFiltered, sortKey: sortKey, direction: sortDirection)
+        LibrarySort.sections(for: visibleCharts(tagFiltered), sortKey: sortKey, direction: sortDirection)
     }
 
     /// The A–Z letters actually present, for the index. Empty when the active sort
@@ -117,6 +143,7 @@ final class LibraryViewModel: ObservableObject {
         sortKey = .title
         sortDirection = .ascending
         selectedTags = []
+        songLanguageFilter = ""
     }
 
     /// Songs matching `query`, ranked exactly as apps/mobile's songMatchRank does:
@@ -127,16 +154,16 @@ final class LibraryViewModel: ObservableObject {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return tagFiltered }
 
-        return tagFiltered
-            .compactMap { song -> (song: SongListItem, rank: Int)? in
-                guard let rank = Self.matchRank(song, query: trimmed) else { return nil }
-                return (song, rank)
-            }
-            .sorted { left, right in
-                if left.rank != right.rank { return left.rank < right.rank }
-                return left.song.title.localizedCompare(right.song.title) == .orderedAscending
-            }
-            .map { $0.song }
+        let matches = tagFiltered.compactMap { song -> (SongListItem, Int)? in
+            Self.matchRank(song, query: trimmed).map { (song, $0) }
+        }
+        let ranks = Dictionary(uniqueKeysWithValues: matches.map { ($0.0.id, $0.1) })
+        return visibleCharts(matches.map(\.0), ranks: ranks).sorted { left, right in
+            let lRank = ranks[left.id, default: 0]
+            let rRank = ranks[right.id, default: 0]
+            if lRank != rRank { return lRank < rRank }
+            return left.title.localizedCompare(right.title) == .orderedAscending
+        }
     }
 
     func loadIfNeeded() async {
@@ -186,7 +213,9 @@ final class LibraryViewModel: ObservableObject {
             // "recently added" sort; a newly inserted row legitimately has none
             // loaded yet and sorts as unknown until the next full load.
             createdAt: songs.first(where: { $0.id == saved.id })?.createdAt,
-            status: saved.status
+            status: saved.status,
+            language: saved.language,
+            songGroupID: saved.songGroupID
         )
         if let index = songs.firstIndex(where: { $0.id == saved.id }) {
             songs[index] = item
@@ -209,6 +238,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     private static func matchRank(_ song: SongListItem, query: String) -> Int? {
+        if song.title.lowercased() == query { return -1 }
         if song.title.lowercased().contains(query) { return 0 }
         for tag in song.tags ?? [] where tag.lowercased().contains(query) { return 1 }
         return nil

@@ -35,6 +35,7 @@ final class SongViewerModel: ObservableObject {
     // MARK: - Loaded song
 
     @Published private(set) var song: SongDetail?
+    @Published private(set) var translations: [SongListItem] = []
     @Published private(set) var isLoading = true
     @Published private(set) var errorText: String?
     /// Set when the body could not be parsed or the JS bundle is unavailable; the
@@ -80,7 +81,7 @@ final class SongViewerModel: ObservableObject {
     /// Seed transpose for opening a song in a setlist's key. Studio has no
     /// setlists yet; the parameter keeps mobile's seam so adding them later needs
     /// no change to the transpose model.
-    private let initialKey: String?
+    private var initialKey: String?
     private var seedSteps = 0
     /// Once the user picks an accidental themselves, the key stops reseeding it.
     private var accidentalTouched = false
@@ -170,6 +171,9 @@ final class SongViewerModel: ObservableObject {
             song = fetched
             if let fetched = fetched {
                 prepare(fetched)
+                if let groupID = fetched.songGroupID {
+                    translations = (try? await services.songs.fetchTranslations(groupID: groupID)) ?? []
+                }
             }
         } catch SongsRepositoryError.sessionExpired {
             onSessionExpired?()
@@ -177,6 +181,23 @@ final class SongViewerModel: ObservableObject {
             errorText = (error as? LocalizedError)?.errorDescription ?? "\(error)"
         }
         isLoading = false
+    }
+
+    func changeChart(to chart: SongListItem) async {
+        guard chart.id != song?.id, !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            guard let replacement = try await services.songs.fetchSong(slug: chart.slug) else { return }
+            if delta != 0 || initialKey != nil { initialKey = effectiveKey }
+            delta = 0
+            parseErrorText = nil
+            doc = nil
+            song = replacement
+            prepare(replacement)
+        } catch {
+            errorText = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        }
     }
 
     /// Called when a query reports a rejected token so the shell can return to

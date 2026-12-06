@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildSongCatalog,
+  chooseSongChart,
   hasGroupLanguage,
   normalizeSongEntry,
   resolveGroupEntry,
@@ -41,6 +42,24 @@ describe('songCatalog translation linking', () => {
     expect(resolveGroupEntry(graceGroup, 'es')?.id).toBe('grace-en')
     expect(hasGroupLanguage(graceGroup, 'tr')).toBe(true)
     expect(hasGroupLanguage(graceGroup, 'es')).toBe(false)
+  })
+
+  it('uses the database group UUID, with strict filtering and space for six chart languages', () => {
+    const group = '62d55359-dead-4c0b-8d1a-940a00396482'
+    const catalog = buildSongCatalog([
+      ...['en', 'es', 'ko', 'tr', 'de', 'pt'].map(language => ({
+        id: `chart-${language}`, song_group_id: group, songId: `legacy-${language}`, language, title: language,
+      })),
+      { id: 'one-off-ko', language: 'Korean', title: '찬송' },
+    ])
+
+    expect(catalog.groups).toHaveLength(2)
+    expect(catalog.groupBySongId.get(group).variants).toHaveLength(6)
+    const charts = catalog.groupBySongId.get(group).variants
+    expect(chooseSongChart(charts, { preferred: 'es-MX' }).id).toBe('chart-es')
+    expect(chooseSongChart(charts, { language: 'ko', preferred: 'es' }).id).toBe('chart-ko')
+    expect(chooseSongChart(charts, { language: 'fr' })).toBeNull()
+    expect(catalog.byId.get('one-off-ko').language).toBe('ko')
   })
 
   it('defaults language to english when untagged', () => {

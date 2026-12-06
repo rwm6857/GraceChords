@@ -15,6 +15,7 @@ import * as Clipboard from 'expo-clipboard'
 import * as Sharing from 'expo-sharing'
 import {
   createSetlist,
+  getLanguageChipLabel,
   effectiveKey,
   formatSetSummary,
   summarizeSet,
@@ -32,6 +33,7 @@ import SetOptionsSheet from '../components/setlist/SetOptionsSheet'
 import ShareSetSheet from '../components/setlist/ShareSetSheet'
 import { sameSource } from '../lib/liveSession'
 import { showLiveSessionMenu, useLiveSession } from '../lib/useLiveSession'
+import OptionSheet from '../components/OptionSheet'
 import AddSongsModal from '../components/setlist/AddSongsModal'
 import AddVerseModal from '../components/setlist/AddVerseModal'
 import { useTheme } from '../theme/ThemeProvider'
@@ -54,7 +56,7 @@ const TOAST_MS = 1900
 // setlist key via the existing initialKey param.
 export default function SetlistBuilderScreen({ setlistId }: { setlistId: string }) {
   const t = useTheme()
-  const { t: tx, i18n } = useTranslation(['setlist', 'common', 'export', 'errors'])
+  const { t: tx, i18n } = useTranslation(['setlist', 'common', 'export', 'errors', 'songLanguages'])
   const router = useRouter()
   const liveState = useLiveSession()
   const setIsLive = sameSource(liveState.active?.source, { kind: 'set', setlistId })
@@ -75,6 +77,7 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
     removeEntry,
     moveEntry,
     setKeyFor,
+    changeChart,
     deleteSet,
     updatedAt,
   } = useSetlistBuilder(setlistId)
@@ -85,6 +88,7 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
   const [draft, setDraft] = useState('')
   const nameInput = useRef<TextInput>(null)
 
+  const [chartEntryKey, setChartEntryKey] = useState<string | null>(null)
   const [keyIndex, setKeyIndex] = useState<number | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
@@ -254,6 +258,23 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
     }
   }
 
+  const chartsBySong = useMemo(() => {
+    const groups = new Map<string, typeof songs>()
+    for (const song of songs) {
+      if (!song.song_group_id) continue
+      const list = groups.get(song.song_group_id) || []
+      list.push(song)
+      groups.set(song.song_group_id, list)
+    }
+    const result = new Map<string, typeof songs>()
+    for (const group of groups.values()) {
+      if (group.length > 1) for (const song of group) result.set(song.id, group)
+    }
+    return result
+  }, [songs])
+  const chartEntry = items.find(item => item.entryKey === chartEntryKey)
+  const chartOptions = chartEntry ? chartsBySong.get(chartEntry.songId) || [] : []
+
   // Stable identity so the memoized timeline rows don't re-render (and
   // rebuild their gesture chains) on unrelated screen state changes. Actions
   // resolve the rendered index to the entry's stable key before mutating —
@@ -263,6 +284,9 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
     () => ({
       onPressRow: openSong,
       onKeyTap: setKeyIndex,
+      onLanguageTap: index => setChartEntryKey(items[index]?.entryKey ?? null),
+      hasLanguageChoices: index => chartsBySong.has(items[index]?.songId),
+
       onMove: (from, to) => {
         const fromKey = items[from]?.entryKey
         const toKey = items[to]?.entryKey
@@ -275,7 +299,7 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
         showToast(tx('toasts.removedFromSet'))
       },
     }),
-    [openSong, items, moveEntry, removeEntry, showToast],
+    [openSong, items, moveEntry, removeEntry, showToast, chartsBySong],
   )
 
   const metaLine = formatSetSummary(summary)
@@ -632,6 +656,19 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
           if (setIsLive) showLiveSessionMenu(tx)
           else setPendingLive(true)
         }}
+      />
+      <OptionSheet
+        visible={chartEntryKey !== null}
+        title={tx('songLanguages:changeLanguage')}
+        value={chartEntry?.songId || ''}
+        options={chartOptions.map(chart => ({
+          value: chart.id, label: `${getLanguageChipLabel(chart.language)} · ${chart.title}`,
+        }))}
+        onSelect={id => {
+          const chart = chartOptions.find(option => option.id === id)
+          if (chartEntry && chart) changeChart(chartEntry.entryKey, chart)
+        }}
+        onClose={() => setChartEntryKey(null)}
       />
       <AddSongsModal
         visible={addOpen}

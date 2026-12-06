@@ -14,6 +14,7 @@
 // - Chords on a separate line above the wrapped lyric line; no overlap.
 // - Fonts: Noto Sans family preferred; falls back to jsPDF built-ins.
 
+import { containsHangul } from '../media/hangulFonts.js'
 import { jsPDF } from 'jspdf'
 import { applyFooterToAllPages } from './footer'
 import { formatInstrumental } from '../songs/instrumental.js'
@@ -41,8 +42,12 @@ export function createDoc(){
 // Default fonts registrar is a no-op; callers pass their own (browser/Vite or
 // worker/Data-binding). When omitted the renderer falls back to jsPDF
 // built-ins (Helvetica/Courier), which is still legible but loses Noto.
-async function applyFonts(doc, registerFonts){
-  if (typeof registerFonts === 'function') {
+async function applyFonts(doc, registerFonts, content){
+  const hangul = containsHangul(content)
+  if (hangul) {
+    if (typeof registerFonts !== 'function') throw new Error('Korean export fonts are unavailable.')
+    await registerFonts(doc, { hangul })
+  } else if (typeof registerFonts === 'function') {
     try { await registerFonts(doc) } catch {}
   }
   try { doc.setFont('NotoSans', 'normal') } catch { try { doc.setFont('helvetica', 'normal') } catch {} }
@@ -408,7 +413,7 @@ function bufferOf(doc){
 export async function renderSingleSongPdfDoc(song, { registerFonts } = {}){
   const sections = sectionify(song)
   const doc = createDoc()
-  await applyFonts(doc, registerFonts)
+  await applyFonts(doc, registerFonts, song)
   const plan = planForSong(doc, song)
   renderPlanned(doc, plan, sections, song)
   applyFooterToAllPages(doc, { left: MARGINS.left, bottom: MARGINS.bottom }, { w: PAGE.w, h: PAGE.h })
@@ -418,7 +423,7 @@ export async function renderSingleSongPdfDoc(song, { registerFonts } = {}){
 export async function renderMultiSongPdfDoc(songs = [], { registerFonts } = {}){
   if (!Array.isArray(songs) || songs.length === 0) return null
   const doc = createDoc()
-  await applyFonts(doc, registerFonts)
+  await applyFonts(doc, registerFonts, songs)
   for (let i = 0; i < songs.length; i++){
     const song = songs[i]
     const plan = planForSong(doc, song)
@@ -460,7 +465,7 @@ export async function renderSongbookPdfDoc(songs = [], {
   const ordered = songs.slice().sort(compareSongsByTitle)
 
   const doc = createDoc()
-  await applyFonts(doc, registerFonts)
+  await applyFonts(doc, registerFonts, [title, subtitle, songs])
 
   const pre = []
   for (const s of ordered){

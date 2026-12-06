@@ -64,16 +64,16 @@ struct SongsRepository {
     /// Mirrors apps/mobile/src/lib/useSongList.ts COLUMNS, plus `status` so the
     /// library can badge a draft.
     private static let listColumns =
-        "id, slug, title, artist, default_key, time_signature, tags, tempo, created_at, status"
+        "id, slug, title, artist, default_key, time_signature, tags, tempo, created_at, status, language, song_group_id"
     /// Mirrors core's fetchSongBySlug default columns, plus `status`.
     private static let detailColumns =
-        "id, slug, title, artist, default_key, time_signature, tempo, chordpro_content, status"
+        "id, slug, title, artist, default_key, time_signature, tempo, chordpro_content, status, language, song_group_id"
     /// Every authoring-relevant column, for the editor. Mirrors the column set
     /// packages/core/src/songs/songAuthoring.ts maps to and from.
     private static let editableColumns =
         """
         id, slug, title, artist, default_key, tempo, time_signature, country, \
-        youtube_id, language, pptx_url, tags, chordpro_content, status
+        youtube_id, language, pptx_url, tags, chordpro_content, status, song_group_id
         """
 
     let client: SupabaseClient
@@ -82,17 +82,53 @@ struct SongsRepository {
     /// (`personal_songs`, which mobile merges in) are not included yet.
     func fetchSongList() async throws -> [SongListItem] {
         do {
-            let rows: [SongListItem] = try await client
-                .from("songs")
-                .select(Self.listColumns)
-                .eq("is_deleted", value: false)
-                .order("title")
-                .execute()
-                .value
-            return rows
+            var rows: [SongListItem] = []
+            let pageSize = 500
+            while true {
+                let page: [SongListItem] = try await client
+                    .from("songs")
+                    .select(Self.listColumns)
+                    .eq("is_deleted", value: false)
+                    .order("title")
+                    .order("id")
+                    .range(from: rows.count, to: rows.count + pageSize - 1)
+                    .execute()
+                    .value
+                rows += page
+                if page.count < pageSize { return rows }
+            }
         } catch {
             throw Self.mapped(error)
         }
+    }
+
+    func fetchTranslations(groupID: String) async throws -> [SongListItem] {
+        try await client.from("songs").select(Self.listColumns)
+            .eq("song_group_id", value: groupID)
+            .eq("status", value: "published")
+            .eq("is_deleted", value: false)
+            .order("language")
+            .execute().value
+    }
+
+    func saveTranslation(sourceID: String?, chartID: String? = nil, chart: SongWritePayload? = nil) async throws -> SongEditable {
+        struct Parameters: Encodable {
+            let p_source_id: String?
+            let p_chart_id: String?
+            let p_chart: SongWritePayload?
+
+            enum CodingKeys: String, CodingKey { case p_source_id, p_chart_id, p_chart }
+
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(p_source_id, forKey: .p_source_id)
+                try container.encode(p_chart_id, forKey: .p_chart_id)
+                try container.encode(p_chart, forKey: .p_chart)
+            }
+        }
+        return try await client.rpc("gc_save_song_translation", params: Parameters(
+            p_source_id: sourceID, p_chart_id: chartID, p_chart: chart
+        )).execute().value
     }
 
     /// One song by slug, or nil when there is no match. `limit(1)` + first rather

@@ -1,8 +1,10 @@
 import React, { useEffect, useId, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import Button from '../ui/layout-kit/Button'
 import './song-duplicate-dialog.css'
 
-export default function SongDuplicateDialog({ matches, onCancel, onContinue }) {
+export default function SongDuplicateDialog({ matches, translationSourceSlug, onCancel, onContinue }) {
+  const { t } = useTranslation('songLanguages')
   const dialog = useRef(null)
   const titleId = useId()
   const bodyId = useId()
@@ -26,7 +28,8 @@ export default function SongDuplicateDialog({ matches, onCancel, onContinue }) {
       <ul>
         {matches.map(({ slug, title, artist, status, titleMatch, lyricsSimilarity }) => {
           const path = status === 'draft' ? '/portal/editor' : '/songs'
-          const reason = titleMatch && lyricsSimilarity ? 'Matching title and lyrics'
+          const reason = slug === translationSourceSlug && titleMatch && !lyricsSimilarity
+            ? t('duplicateTitle') : titleMatch && lyricsSimilarity ? 'Matching title and lyrics'
             : titleMatch ? 'Matching title' : 'Matching lyrics'
           return (
             <li key={slug}>

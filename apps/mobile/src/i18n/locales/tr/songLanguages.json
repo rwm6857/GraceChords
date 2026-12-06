@@ -1,0 +1,22 @@
+{
+  "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
+  "allLanguages": "Tüm diller",
+  "preferredLanguage": "Tercih edilen şarkı dili",
+  "followApp": "Uygulama dilini izle",
+  "chartLanguage": "Nota dili",
+  "languages": "{{count}} dil",
+  "lyricsLanguage": "Söz dili",
+  "followLeader": "Önderi izle",
+  "addTranslation": "Çeviri ekle",
+  "translationOf": "{{title}} çevirisi",
+  "linkExisting": "Mevcut notayı bağla",
+  "unlink": "Çeviri bağlantısını kaldır",
+  "translations": "Çeviriler",
+  "chooseLanguage": "Bir dil seçin",
+  "changeLanguage": "Dili değiştir",
+  "duplicateTitle": "Çeviri kaynağıyla aynı başlık",
+  "possibleDuplicate": "Olası yinelenen şarkı",
+  "continue": "Devam et",
+  "saveDraft": "Taslağı kaydet",
+  "publish": "Yayımla"
+}

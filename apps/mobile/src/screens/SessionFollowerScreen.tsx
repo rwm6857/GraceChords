@@ -19,6 +19,9 @@ import HeaderIconButton from '../components/HeaderIconButton'
 import VerseChart from '../components/VerseChart'
 import Screen from '../components/Screen'
 import SymbolIcon from '../components/SymbolIcon'
+import { getLanguageChipLabel, normalizeLanguageCode } from '@gracechords/core'
+import OptionSheet from '../components/OptionSheet'
+import { useSongList } from '../lib/useSongList'
 import ViewOptionsSheet, {
   type Accidental,
   defaultAccidental,
@@ -82,7 +85,7 @@ type SessionRow = {
 // chart starts below a static header rather than under a floating one.
 export default function SessionFollowerScreen({ code }: { code: string }) {
   const t = useTheme()
-  const { t: tx } = useTranslation(['setlist', 'song'])
+  const { t: tx } = useTranslation(['setlist', 'song', 'songLanguages'])
   const router = useRouter()
 
   const [session, setSession] = useState<SessionRow | null>(null)
@@ -101,7 +104,7 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
   // would fight the leader (no transpose, no key picker: the session owns the
   // key). All session-ephemeral except the column ceiling and keep-awake,
   // which are the app's own persisted preferences.
-  const [sheet, setSheet] = useState<null | 'options'>(null)
+  const [sheet, setSheet] = useState<null | 'options' | 'language'>(null)
   const [showChordsPref, setShowChordsPref] = useState(true)
   const [showSections, setShowSections] = useState(true)
   const [chordStyle, setChordStyle] = useState<ChordStyle>(() => getDefaultsSnapshot().chordStyle)
@@ -239,8 +242,32 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
     accidentalTouched.current = true
     setAccidental(v)
   }
-  const { song } = useSong(isSong ? displayedItem?.slug : undefined)
-  const songReady = !!(song && isSong && song.slug === displayedItem?.slug)
+  const [languageChoice, setLanguageChoice] = useState({ code, language: '' })
+  const lyricsLanguage = languageChoice.code === code ? languageChoice.language : ''
+  const { songs: publicCharts } = useSongList(true)
+  const chartsBySlug = useMemo(() => new Map(publicCharts.map(chart => [chart.slug, chart])), [publicCharts])
+  const leaderChart = isSong && displayedItem?.slug ? chartsBySlug.get(displayedItem.slug) : undefined
+  const sessionLanguages = useMemo(() => {
+    const sessionCharts = items.flatMap(item => {
+      const chart = item.kind === 'song' && item.slug ? chartsBySlug.get(item.slug) : undefined
+      return chart ? [chart] : []
+    })
+    const groupIds = new Set(sessionCharts.map(chart => chart.song_group_id).filter(Boolean))
+    return [...new Set([
+      ...sessionCharts,
+      ...publicCharts.filter(chart => chart.song_group_id && groupIds.has(chart.song_group_id)),
+    ].map(chart => normalizeLanguageCode(chart.language)))].sort()
+  }, [items, chartsBySlug, publicCharts])
+  const alternateSlug = !isChordTier && lyricsLanguage && leaderChart?.song_group_id
+    ? publicCharts.find(chart => chart.song_group_id === leaderChart.song_group_id &&
+      normalizeLanguageCode(chart.language) === lyricsLanguage)?.slug
+    : undefined
+  const { song: leaderSong } = useSong(isSong ? displayedItem?.slug : undefined)
+  const { song: alternateSong } = useSong(alternateSlug === displayedItem?.slug ? undefined : alternateSlug)
+  const song = alternateSlug && alternateSong?.slug === alternateSlug && alternateSong.chordpro_content
+    ? alternateSong
+    : leaderSong?.slug === displayedItem?.slug ? leaderSong : null
+  const songReady = Boolean(song && isSong)
 
   const doc = useMemo<SongDoc | null>(() => {
     if (!songReady || !song?.chordpro_content) return null
@@ -387,13 +414,19 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
           {tx('setlist:sessionFollower.live')}
         </Text>
         <Text numberOfLines={1} style={{ flex: 1, color: t.colors.sec }}>
-          {waiting ? '' : displayedItem?.title || ''}
+          {waiting ? '' : song?.title || displayedItem?.title || ''}
+          {!waiting && song && !isChordTier && sessionLanguages.length > 1
+            ? ` · ${getLanguageChipLabel(song.language)}` : ''}
         </Text>
 
         {/* Reader controls — in the follower's own hands: nothing here is
             broadcast, so the leader's view and every other follower are
             untouched. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
+          {!isChordTier && sessionLanguages.length > 1 ? (
+            <HeaderIconButton icon="globe" label={tx('songLanguages:lyricsLanguage')}
+              onPress={() => setSheet('language')} />
+          ) : null}
           <HeaderIconButton
             icon="circle.lefthalf.filled"
             iconSize={19}
@@ -504,6 +537,20 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
       {/* Same sheet the Viewer and Performer use. Chords, chord style and
           accidentals are wired on the chord tier only — on the lyric tier there
           are no chords on screen for them to act on. */}
+      <OptionSheet
+        visible={sheet === 'language'}
+        title={tx('songLanguages:lyricsLanguage')}
+        value={lyricsLanguage}
+        options={[
+          { value: '', label: tx('songLanguages:followLeader') },
+          ...sessionLanguages.map(value => ({ value, label: getLanguageChipLabel(value) })),
+        ]}
+        onSelect={language => {
+          setLanguageChoice({ code, language })
+          scrollRef.current?.scrollTo({ y: 0, animated: false })
+        }}
+        onClose={() => setSheet(null)}
+      />
       <ViewOptionsSheet
         visible={sheet === 'options'}
         onClose={() => setSheet(null)}

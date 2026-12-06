@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchSongList, fetchPersonalSongs } from '@gracechords/core'
 import { supabase } from './supabase'
+import { useSongCatalogRevision } from './songCatalogRevision'
 import { reportFailure } from './errors'
 
 // i18n key for the user-facing failure. The hook owns it because the hook knows
@@ -24,6 +25,9 @@ export type Song = {
   slug: string
   title: string
   artist: string | null
+  language?: string | null
+  song_group_id?: string | null
+  legacy_setcode_order?: number | null
   default_key: string | null
   time_signature: string | null
   tags: string[] | null
@@ -38,7 +42,7 @@ export type Song = {
 }
 
 const COLUMNS =
-  'id, slug, title, artist, default_key, time_signature, tags, tempo, created_at'
+  'id, slug, title, artist, default_key, time_signature, tags, tempo, created_at, language, song_group_id, legacy_setcode_order'
 
 type CatalogRow = Omit<Song, 'source' | 'personalId' | 'reviewStatus'>
 type PersonalRow = {
@@ -51,6 +55,7 @@ type PersonalRow = {
   tags: string[] | null
   tempo: number | null
   status: string
+  language?: string | null
   published_song_id: string | null
   created_at: string | null
 }
@@ -61,6 +66,7 @@ function personalToSong(row: PersonalRow): Song {
     slug: row.slug ?? '',
     title: row.title,
     artist: row.artist,
+    language: row.language,
     default_key: row.default_key,
     time_signature: row.time_signature,
     tags: row.tags,
@@ -75,7 +81,8 @@ function personalToSong(row: PersonalRow): Song {
 // Fetch the public catalog and the user's personal drafts and merge them. A
 // personal draft that has already been published (published_song_id set) is
 // hidden — its catalog twin already appears.
-export function useSongList() {
+export function useSongList(publicOnly = false) {
+  const revision = useSongCatalogRevision()
   const [songs, setSongs] = useState<Song[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -84,9 +91,9 @@ export function useSongList() {
     let alive = true
     setLoading(true)
     Promise.all([
-      fetchSongList(supabase, { columns: COLUMNS }) as unknown as Promise<CatalogRow[]>,
+      fetchSongList(supabase, { columns: COLUMNS, publishedOnly: true }) as unknown as Promise<CatalogRow[]>,
       // Personal songs are best-effort: signed-out users just get [].
-      (fetchPersonalSongs(supabase) as unknown as Promise<PersonalRow[]>).catch(
+      (publicOnly ? Promise.resolve([]) : fetchPersonalSongs(supabase) as unknown as Promise<PersonalRow[]>).catch(
         () => [] as PersonalRow[],
       ),
     ])
@@ -108,9 +115,10 @@ export function useSongList() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [publicOnly])
 
-  useEffect(() => load(), [load])
+  // Authoring can mutate the catalog while the library remains mounted.
+  useEffect(() => load(), [load, revision])
 
   return { songs, loading, error, reload: load }
 }

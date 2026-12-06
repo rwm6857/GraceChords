@@ -9,7 +9,11 @@ import NotoSansBoldItalicURL  from "../../assets/fonts/NotoSans-BoldItalic.ttf?u
 import NotoMonoRegularURL     from "../../assets/fonts/NotoSansMono-Regular.ttf?url";
 import NotoMonoBoldURL        from "../../assets/fonts/NotoSansMono-Bold.ttf?url";
 
+import { HANGUL_FONTS, addHangulPdfFonts } from '../media/hangulFonts.js';
+import { publicUrl } from '../network/publicUrl.js';
+
 let registeredOnce = false;
+let hangulFonts;
 
 // Fetch the emitted font URL and convert to a clean base64 string.
 async function fetchUrlAsBase64(url) {
@@ -33,9 +37,9 @@ export function fontFamilyExists(doc, family) {
   } catch { return false; }
 }
 
-export async function registerPdfFonts(doc) {
+export async function registerPdfFonts(doc, { hangul = false } = {}) {
   // If we've registered before and jsPDF still sees NotoSans, skip.
-  if (registeredOnce && fontFamilyExists(doc, "NotoSans")) return;
+  if (!hangul && registeredOnce && fontFamilyExists(doc, "NotoSans")) return;
 
   const manifest = [
     [NotoSansRegularURL,    "NotoSans-Regular.ttf",     "NotoSans",     "normal"],
@@ -47,6 +51,7 @@ export async function registerPdfFonts(doc) {
   ];
 
   for (const [url, vfsName, family, style] of manifest) {
+    if (hangul && family === "NotoSans") continue;
     try {
       const b64 = await fetchUrlAsBase64(url);
       doc.addFileToVFS(vfsName, b64);
@@ -56,6 +61,11 @@ export async function registerPdfFonts(doc) {
     }
   }
 
+  if (hangul) {
+    hangulFonts ??= Promise.all(Object.values(HANGUL_FONTS).map(file => fetchUrlAsBase64(publicUrl(`fonts/${file}`))))
+      .catch(error => { hangulFonts = undefined; throw error; });
+    addHangulPdfFonts(doc, ...(await hangulFonts));
+  }
   registeredOnce = true;
 
   try {

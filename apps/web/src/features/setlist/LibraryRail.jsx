@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Chip, Input } from '../../components/ui/layout-kit'
 import { CheckIcon, PlusIcon } from '../../components/Icons'
@@ -6,8 +6,7 @@ import { searchSongs } from '../../utils/songs/search'
 import { isIncompleteSong } from '../../utils/songs/songStatus'
 import {
   getLanguageChipLabel,
-  hasGroupLanguage,
-  resolveGroupEntry,
+  chooseSongChart,
 } from '../../utils/songs/songCatalog'
 
 const MAX_RESULTS = 80
@@ -28,20 +27,22 @@ export default function LibraryRail({
   onToggle,
   searchRef,
 }) {
-  const { t } = useTranslation('pages')
-  const languageChips = catalog.translationLanguages || []
+  const { t } = useTranslation(['pages', 'songLanguages'])
+  const languageChips = catalog.allLanguages || []
+  const [choices, setChoices] = useState({})
 
   const results = useMemo(() => {
-    const pool = []
-    for (const group of catalog.groups || []) {
-      const entry = resolveGroupEntry(group, language)
-      if (!entry) continue
-      if (communityOnly && !(entry.tags || []).some((tag) => /community/i.test(tag))) continue
-      pool.push(entry)
-    }
-    const matched = query.trim() ? searchSongs(pool, query).map((r) => r.item) : pool
-    return matched.slice(0, MAX_RESULTS)
-  }, [catalog, language, communityOnly, query])
+    return (catalog.groups || []).flatMap(group => {
+      const preferred = chooseSongChart(group.variants, {
+        preferred: language,
+        rank: chart => query.trim() ? searchSongs([chart], query)[0]?.score ?? Infinity : 0,
+      })
+      if (!preferred || (query.trim() && !searchSongs([preferred], query).length)) return []
+      const chart = group.variants.find(entry => entry.id === choices[group.songId]) || preferred
+      if (communityOnly && !(chart.tags || []).some(tag => /community/i.test(tag))) return []
+      return [chart]
+    }).slice(0, MAX_RESULTS)
+  }, [catalog, language, communityOnly, query, choices])
 
   return (
     <div className="gc-rail gc-rail--library">
@@ -90,10 +91,19 @@ export default function LibraryRail({
           results.map((song) => {
             const inSet = selectedIds.has(song.dbId) || selectedIds.has(song.id)
             const group = catalog.groupByEntryId?.get(song.id)
-            const translated = group && hasGroupLanguage(group, language)
             return (
+              <div key={group?.songId || song.id}>
+              {group?.variants.length > 1 && (
+                <select className="gc-locale-picker__select" aria-label={t('songLanguages:chartLanguage')}
+                  value={song.id} onChange={event => {
+                    setChoices(previous => ({ ...previous, [group.songId]: event.target.value }))
+                  }}>
+                  {group.variants.map(chart => <option key={chart.id} value={chart.id}>
+                    {getLanguageChipLabel(chart.language)} · {chart.title}
+                  </option>)}
+                </select>
+              )}
               <button
-                key={song.id}
                 type="button"
                 className={`gc-lib-row${inSet ? ' is-in-set' : ''}`}
                 aria-pressed={inSet}
@@ -111,7 +121,7 @@ export default function LibraryRail({
                       (song.authors || []).join(', '),
                       song.originalKey,
                       song.tempo ? t('setlist.bpmValue', { bpm: song.tempo }) : '',
-                      translated && song.language !== 'en' ? getLanguageChipLabel(song.language) : '',
+                      getLanguageChipLabel(song.language),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -121,6 +131,7 @@ export default function LibraryRail({
                   {inSet ? <CheckIcon /> : <PlusIcon />}
                 </span>
               </button>
+              </div>
             )
           })
         )}

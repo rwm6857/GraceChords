@@ -16,7 +16,6 @@ import {
   hasGroupLanguage,
   resolveGroupEntry,
   resolveInitialSongLanguage,
-  writeSongLanguagePreference,
 } from '../utils/songs/songCatalog'
 import Busy from '../components/Busy'
 import { Button, Card, Chip, Field, IconButton, Input, PageHeader, SongCard } from '../components/ui/layout-kit'
@@ -74,9 +73,6 @@ export default function Songbook() {
   const navigate = useNavigate()
   const quickAppliedRef = useRef(false)
 
-  useEffect(() => {
-    writeSongLanguagePreference(selectedLanguage)
-  }, [selectedLanguage])
 
   // Search (match Setlist semantics).
   const [q, setQ] = useState('')

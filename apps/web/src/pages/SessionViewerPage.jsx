@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams, Link } from 'react-router-dom'
 import { fetchSessionByCode, subscribeToSession, parseVerseId, resolveVerseLines, followerView } from '@gracechords/core'
 import { supabase } from '../lib/supabase'
 import { useSongs, useSongContent, songContent } from '../hooks/useSongs'
 import { parseChordProOrLegacy } from '../utils/chordpro/parser'
 import { useSettings } from '../hooks/useSettings'
-import { buildSongCatalog } from '../utils/songs/songCatalog'
+import { buildSongCatalog, getLanguageChipLabel } from '../utils/songs/songCatalog'
 import { fetchBibleChapter } from '../utils/bible/chapters'
 import { ChordLine, InstrumentalRow, VerseView } from '../components/song/ChordRender'
 import { Sun, Moon } from '../components/Icons'
@@ -84,6 +85,9 @@ export default function SessionViewer() {
   const [lastSignalAt, setLastSignalAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
 
+  const { t } = useTranslation('songLanguages')
+  const [languageChoice, setLanguageChoice] = useState({ code, language: '' })
+  const lyricsLanguage = languageChoice.code === code ? languageChoice.language : ''
   const [displayedUid, setDisplayedUid] = useState(null)
   const [autoFollow, setAutoFollow] = useState(true)
   const [fontPx, setFontPx] = useState(readStoredFontPx)
@@ -180,10 +184,21 @@ export default function SessionViewer() {
   )
 
   // Resolve + parse the displayed public song from the follower's own catalog.
-  const displayedSong = displayedItem?.kind === 'song'
+  const leaderSong = displayedItem?.kind === 'song'
     ? catalog?.byId?.get(String(displayedItem.slug)) || null
     : null
+  const sessionLanguages = useMemo(() => [...new Set(items.flatMap(item => (
+    item.kind === 'song' ? catalog.groupByEntryId.get(item.slug)?.languages || [] : []
+  )))].sort(), [items, catalog])
+  const alternate = !showChords && lyricsLanguage && leaderSong
+    ? catalog.groupByEntryId.get(leaderSong.id)?.byLanguage.get(lyricsLanguage)
+    : null
+  const alternateReady = useSongContent(alternate && alternate.id !== leaderSong?.id ? [alternate] : [])
+  const displayedSong = alternate && alternateReady && songContent(alternate) ? alternate : leaderSong
   const displayedSongReady = useSongContent(displayedSong ? [displayedSong] : [])
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [lyricsLanguage])
   const view = useMemo(() => {
     const song = displayedSong
     if (!song || !displayedSongReady) return null
@@ -277,12 +292,27 @@ export default function SessionViewer() {
           <span style={LIVE_DOT} aria-hidden />
           <span style={{ fontWeight: 700, letterSpacing: 0.3 }}>LIVE</span>
           <span style={{ opacity: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {waiting ? '' : displayedItem?.title || ''}
+            {waiting ? '' : displayedSong?.title || displayedItem?.title || ''}
+            {!showChords && !waiting && displayedSong && sessionLanguages.length > 1
+              ? ` · ${getLanguageChipLabel(displayedSong.language)}` : ''}
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
           {showChords && !waiting && !isVerse && session?.current_key ? (
             <span style={{ ...KEY_PILL, marginRight: 4 }}>Key: {session.current_key}</span>
+          ) : null}
+          {!showChords && sessionLanguages.length > 1 ? (
+            <select
+              className="gc-locale-picker__select"
+              aria-label={t('lyricsLanguage')}
+              value={lyricsLanguage}
+              onChange={event => setLanguageChoice({ code, language: event.target.value })}
+            >
+              <option value="">{t('followLeader')}</option>
+              {sessionLanguages.map(language => (
+                <option key={language} value={language}>{getLanguageChipLabel(language)}</option>
+              ))}
+            </select>
           ) : null}
           <button
             type="button"

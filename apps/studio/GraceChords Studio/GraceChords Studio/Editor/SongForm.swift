@@ -42,7 +42,7 @@ struct SongForm: Equatable, Sendable {
     static let timeSignatures = ["4/4", "3/4", "2/4", "6/8"]
     /// Core's `LANGUAGE_OPTIONS`, minus its leading '' — an empty selection is
     /// modelled by the picker's own "None" tag instead.
-    static let languages = ["English", "Turkish", "Spanish", "Arabic", "Korean", "Other"]
+    static let languages = ["en", "es", "ko", "tr"]
 
     // MARK: - Keys
 

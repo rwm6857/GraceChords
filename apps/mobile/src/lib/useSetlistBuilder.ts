@@ -16,7 +16,7 @@ import { useSongList, type Song } from './useSongList'
 // session — so rows render without waiting on the whole catalog to load.
 export type EntrySong = Pick<
   Song,
-  'id' | 'slug' | 'title' | 'artist' | 'default_key' | 'tempo' | 'time_signature'
+  'id' | 'slug' | 'title' | 'artist' | 'default_key' | 'tempo' | 'time_signature' | 'language'
 >
 
 // One working entry in the builder. `entryKey` is a local list key that stays
@@ -30,7 +30,7 @@ export type SetlistItem = {
   song: EntrySong
 }
 
-type WorkingEntry = { entryKey: string; songId: string; toKey: string | null; song: EntrySong | null }
+type WorkingEntry = { entryKey: string; songId: string; toKey: string | null; notes?: string | null; song: EntrySong | null }
 
 const SAVE_DEBOUNCE_MS = 800
 const LOAD_RETRY_MS = 400
@@ -45,6 +45,7 @@ function toEntrySong(song: Song): EntrySong {
     default_key: song.default_key,
     tempo: song.tempo,
     time_signature: song.time_signature,
+    language: song.language,
   }
 }
 
@@ -80,7 +81,7 @@ export function useSetlistBuilder(setlistId: string) {
   const makeEntryKey = useCallback((songId: string) => `${songId}:${nextKey.current++}`, [])
 
   // Latest state for the save path (avoids stale closures in timers).
-  const latest = useRef({ name: '', serviceDate: null as string | null, entries: [] as Array<{ songId: string; toKey: string | null }> })
+  const latest = useRef({ name: '', serviceDate: null as string | null, entries: [] as WorkingEntry[] })
   latest.current = { name, serviceDate, entries }
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -117,7 +118,7 @@ export function useSetlistBuilder(setlistId: string) {
       await updateSetlist(supabase, setlistId, {
         name: n,
         serviceDate: d,
-        songs: e.map((item) => ({ id: item.songId, toKey: item.toKey })),
+        songs: e.map((item) => ({ id: item.songId, toKey: item.toKey, notes: item.notes })),
       })
       setError(null)
     } catch (err: unknown) {
@@ -182,6 +183,7 @@ export function useSetlistBuilder(setlistId: string) {
               entryKey: makeEntryKey(entry.song_id),
               songId: entry.song_id,
               toKey: entry.toKey,
+              notes: entry.notes,
               song: entry.song ? { id: entry.song_id, ...entry.song } : null,
             })),
           )
@@ -349,6 +351,13 @@ export function useSetlistBuilder(setlistId: string) {
     [scheduleSave],
   )
 
+  const changeChart = useCallback((entryKey: string, song: Song) => {
+    setEntries(previous => previous.map(entry => entry.entryKey === entryKey
+      ? { ...entry, songId: song.id, song: toEntrySong(song) }
+      : entry))
+    scheduleSave()
+  }, [scheduleSave])
+
   const setKeyFor = useCallback(
     (entryKey: string, key: string | null) => {
       setEntries((prev) => prev.map((e) => (e.entryKey === entryKey ? { ...e, toKey: key } : e)))
@@ -386,6 +395,7 @@ export function useSetlistBuilder(setlistId: string) {
     duplicateEntry,
     moveEntry,
     setKeyFor,
+    changeChart,
     deleteSet,
   }
 }

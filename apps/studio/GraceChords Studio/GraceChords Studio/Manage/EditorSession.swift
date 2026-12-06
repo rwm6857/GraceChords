@@ -24,11 +24,13 @@ final class EditorSession: ObservableObject {
     /// Which song the editor is on. `.new` is an unsaved blank draft with no row yet.
     enum Target: Hashable {
         case new
+        case translation(sourceID: String)
         case existing(id: String)
 
         var id: String {
             switch self {
             case .new: return "new"
+            case .translation(let id): return "translation-" + id
             case .existing(let id): return id
             }
         }

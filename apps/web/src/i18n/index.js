@@ -12,6 +12,7 @@ import enCommon from './locales/en/common.json'
 import enNav from './locales/en/nav.json'
 import enHome from './locales/en/home.json'
 import enAuth from './locales/en/auth.json'
+import enSongLanguages from './locales/en/songLanguages.json'
 import enSong from './locales/en/song.json'
 import enSetlist from './locales/en/setlist.json'
 import enProfile from './locales/en/profile.json'
@@ -47,6 +48,7 @@ const resources = {
     home: enHome,
     auth: enAuth,
     song: enSong,
+    songLanguages: enSongLanguages,
     setlist: enSetlist,
     profile: enProfile,
     admin: enAdmin,

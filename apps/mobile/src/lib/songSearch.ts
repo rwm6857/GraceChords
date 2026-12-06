@@ -1,3 +1,4 @@
+import { chooseSongChart, groupSongRows } from '@gracechords/core'
 import type { Song } from './useSongList'
 
 // Shared free-text matcher for the song pickers (Setlist builder, Songbook
@@ -19,7 +20,7 @@ export const TAG_MATCH = 1
  * Lower is higher priority: title (0) before tag-only (1).
  */
 export function songMatchRank(song: Song, query: string): number | null {
-  if (song.title.toLowerCase().includes(query)) return TITLE_MATCH
+  if (song.title.normalize('NFC').toLowerCase().includes(query.normalize('NFC'))) return TITLE_MATCH
   const tags = song.tags ?? []
   for (const tag of tags) {
     if (tag.toLowerCase().includes(query)) return TAG_MATCH
@@ -30,4 +31,17 @@ export function songMatchRank(song: Song, query: string): number | null {
 /** Whether a song matches the query at all (title or tag). */
 export function songMatchesQuery(song: Song, query: string): boolean {
   return songMatchRank(song, query) !== null
+}
+
+export function songChartMatchRank(song: Song, query: string): number | null {
+  const title = song.title.normalize('NFC').toLowerCase()
+  return title === query.normalize('NFC') ? -1 : songMatchRank(song, query)
+}
+
+export function songPickerGroups(songs: Song[], query: string, preferred: string | undefined) {
+  return groupSongRows(songs).flatMap(charts => {
+    const rank = (song: Song) => query ? songChartMatchRank(song, query) ?? Infinity : 0
+    const chart = chooseSongChart(charts, { preferred, rank })
+    return chart && rank(chart) !== Infinity ? [{ chart, charts, rank: rank(chart) }] : []
+  }).sort((a, b) => a.rank - b.rank || a.chart.title.localeCompare(b.chart.title))
 }

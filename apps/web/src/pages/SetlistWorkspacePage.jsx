@@ -17,7 +17,6 @@ import { effectiveEntryKey } from '../utils/setlists/entries'
 import { filterByTag, pickManyRandom, pickRandom } from '../utils/songs/quickActions'
 import {
   resolveInitialSongLanguage,
-  writeSongLanguagePreference,
 } from '../utils/songs/songCatalog'
 import PageContainer from '../components/layout/PageContainer'
 import '../styles/setlist-workspace.css'
@@ -517,6 +516,8 @@ export default function SetlistWorkspacePage() {
               onRemove={controller.removeEntry}
               onDuplicate={controller.duplicateEntry}
               onKeyChange={controller.setKeyFor}
+              catalog={catalog}
+              onChangeChart={controller.changeChart}
             />
             <div className="gc-set-footer-actions">
               <Button size="sm" variant="secondary" onClick={() => setVerseOpen(true)}>
@@ -594,7 +595,6 @@ export default function SetlistWorkspacePage() {
       language={language}
       onLanguage={(code) => {
         setLanguage(code)
-        writeSongLanguagePreference(code)
       }}
       selectedIds={selectedIds}
       onToggle={controller.toggleSong}

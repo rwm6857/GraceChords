@@ -30,6 +30,8 @@ export * from './songs/sort'
 export * from './songs/songsRepo'
 // Shared song-authoring form model + slug helpers (web + mobile editors)
 export * from './songs/songAuthoring'
+export * from './songs/songCatalog'
+export * from './songs/legacySongCatalog'
 export * from './songs/slug'
 // Positioned chord-sheet text → ChordPro draft (Studio's PDF import; extractor-agnostic)
 export * from './songs/pdfImport'

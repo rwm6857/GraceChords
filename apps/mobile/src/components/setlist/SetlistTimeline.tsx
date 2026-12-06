@@ -1,3 +1,4 @@
+import { getLanguageChipLabel } from '@gracechords/core'
 import { memo, useCallback } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -32,6 +33,8 @@ export const ROW_HEIGHT = 64
 export type TimelineCallbacks = {
   onPressRow: (index: number) => void
   onKeyTap: (index: number) => void
+  onLanguageTap?: (index: number) => void
+  hasLanguageChoices?: (index: number) => boolean
   onMove: (from: number, to: number) => void
   onRemove: (index: number) => void
 }
@@ -64,7 +67,7 @@ const Row = memo(function Row({
   callbacks: TimelineCallbacks
 }) {
   const t = useTheme()
-  const { t: tx } = useTranslation(['setlist', 'common'])
+  const { t: tx } = useTranslation(['setlist', 'common', 'songLanguages'])
 
   // Render-only: the chip shows the song's own key, and the set's override
   // alongside it when one is set ("C → D"), so a row says both what the song is
@@ -233,7 +236,7 @@ const Row = memo(function Row({
               >
                 {item.song.title}
               </Text>
-              {item.song.artist ? (
+              {item.song.artist || item.song.language ? (
                 <Text
                   numberOfLines={1}
                   style={{
@@ -242,10 +245,18 @@ const Row = memo(function Row({
                     color: t.colors.sec,
                   }}
                 >
-                  {item.song.artist}
+                  {[item.song.artist, item.song.language ? getLanguageChipLabel(item.song.language) : ''].filter(Boolean).join(' · ')}
                 </Text>
               ) : null}
             </Pressable>
+
+            {callbacks.hasLanguageChoices?.(index) ? (
+              <Pressable onPress={() => callbacks.onLanguageTap?.(index)}
+                accessibilityRole="button" accessibilityLabel={tx('songLanguages:changeLanguage')}
+                hitSlop={6} style={{ padding: t.spacing.sm }}>
+                <SymbolIcon name="globe" size={16} color={t.colors.textAccent} />
+              </Pressable>
+            ) : null}
 
             {/* Key chip */}
             <Pressable

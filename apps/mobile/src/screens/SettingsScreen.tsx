@@ -12,8 +12,8 @@ import SectionHeader from '../components/SectionHeader'
 import SymbolIcon from '../components/SymbolIcon'
 import RowIcon from '../components/RowIcon'
 import GlassSurface from '../components/GlassSurface'
-import FormSheetShell from '../components/FormSheetShell'
-import { useFormSheet } from '../lib/formSheetHost'
+import OptionSheet from '../components/OptionSheet'
+import { SONG_LANGUAGE_LABELS, getLanguageChipLabel } from '@gracechords/core'
 import { useTheme } from '../theme/ThemeProvider'
 import { useCurrentUser } from '../lib/currentUser'
 import { resetIntroSeen } from '../lib/introSeen'
@@ -24,6 +24,7 @@ import {
   setDefaultChordStyle,
   setDefaultDailyWordDestination,
   setDefaultLanguage,
+  setPreferredSongLanguage,
   setDefaultTheme,
   useAppDefaults,
   type ChordStyle,
@@ -73,56 +74,9 @@ const LANGUAGE_SYSTEM = 'system'
 
 /** Radio list of options with a checkmark on the current value, presented via
  * the native formSheet route (src/lib/formSheetHost.ts). */
-type OptionSheetProps<T extends string> = {
-  visible: boolean
-  title: string
-  options: { value: T; label: string }[]
-  value: T
-  onSelect: (v: T) => void
-  onClose: () => void
-}
-
-function OptionSheet<T extends string>(props: OptionSheetProps<T>) {
-  useFormSheet(props.visible, () => <OptionSheetContent {...props} />, props.onClose)
-  return null
-}
-
-function OptionSheetContent<T extends string>({
-  title,
-  options,
-  value,
-  onSelect,
-  onClose,
-}: OptionSheetProps<T>) {
-  const t = useTheme()
-  return (
-    <FormSheetShell title={title} onAction={onClose}>
-      <View style={{ paddingBottom: t.spacing.lg }}>
-        {options.map((o, i) => (
-          <ListRow
-            key={o.value}
-            title={o.label}
-            isLast={i === options.length - 1}
-            accessibilityLabel={o.label}
-            onPress={() => {
-              onSelect(o.value)
-              onClose()
-            }}
-            trailing={
-              o.value === value ? (
-                <SymbolIcon name="checkmark" size={16} color={t.colors.accent} />
-              ) : null
-            }
-          />
-        ))}
-      </View>
-    </FormSheetShell>
-  )
-}
-
 export default function SettingsScreen() {
   const t = useTheme()
-  const { t: tx, i18n } = useTranslation(['settings', 'common', 'intro'])
+  const { t: tx, i18n } = useTranslation(['settings', 'common', 'intro', 'songLanguages'])
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const user = useCurrentUser()
@@ -132,7 +86,7 @@ export default function SettingsScreen() {
   const streak = useReadingStreak()
   const [reminderBusy, setReminderBusy] = useState(false)
   const [sheet, setSheet] = useState<
-    null | 'theme' | 'chordStyle' | 'language' | 'reminderTime' | 'dailyEntry'
+    null | 'theme' | 'chordStyle' | 'language' | 'songLanguage' | 'reminderTime' | 'dailyEntry'
   >(null)
   // Measured glass-bar height feeds the scroll-behind top inset.
   const [barH, setBarH] = useState(0)
@@ -277,6 +231,13 @@ export default function SettingsScreen() {
             value={localeLabel(resolvedLanguage)}
             chevron
             onPress={() => setSheet('language')}
+          />
+          <ListRow
+            title={tx('songLanguages:preferredLanguage')}
+            leading={<RowIcon name="globe" />}
+            value={defaults.songLanguage ? getLanguageChipLabel(defaults.songLanguage) : tx('songLanguages:followApp')}
+            chevron
+            onPress={() => setSheet('songLanguage')}
           />
           <ListRow
             title={tx('chordStyle')}
@@ -475,6 +436,17 @@ export default function SettingsScreen() {
         options={languageOptions}
         value={defaults.language ?? LANGUAGE_SYSTEM}
         onSelect={onSelectLanguage}
+        onClose={() => setSheet(null)}
+      />
+      <OptionSheet
+        visible={sheet === 'songLanguage'}
+        title={tx('songLanguages:preferredLanguage')}
+        options={[
+          { value: '', label: tx('songLanguages:followApp') },
+          ...Object.entries(SONG_LANGUAGE_LABELS).map(([value, label]) => ({ value, label })),
+        ]}
+        value={defaults.songLanguage ?? ''}
+        onSelect={value => setPreferredSongLanguage(value || null)}
         onClose={() => setSheet(null)}
       />
       <OptionSheet

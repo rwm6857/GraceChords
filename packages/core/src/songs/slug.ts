@@ -6,11 +6,19 @@
 
 /** Lowercase, underscore-separated, URL-safe slug from a title. */
 export function slugify(title: string): string {
-  return (title || '')
+  const text = (title || '').trim()
+  const slug = text.normalize('NFKD').replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_+|_+$/g, '')
+  if (slug || !/[\p{L}\p{N}]/u.test(text)) return slug
+
+  let hash = 0x811c9dc5
+  for (const character of text.normalize('NFC')) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193)
+  }
+  return `song_${(hash >>> 0).toString(16)}`
 }
 
 /**

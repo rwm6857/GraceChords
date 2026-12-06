@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchSongDuplicates } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 
-export default function useSongDuplicateCheck(form, routeKey) {
+export default function useSongDuplicateCheck(form, routeKey, translationSourceSlug) {
   const activeCheck = useRef(null)
   const [duplicateWarning, setDuplicateWarning] = useState(null)
 
@@ -27,7 +27,7 @@ export default function useSongDuplicateCheck(form, routeKey) {
         }
         const cancel = () => finish(false)
         signal.addEventListener('abort', cancel, { once: true })
-        setDuplicateWarning({ matches, onCancel: cancel, onContinue: () => finish(true) })
+        setDuplicateWarning({ matches, translationSourceSlug, onCancel: cancel, onContinue: () => finish(true) })
       })
     } catch (error) {
       if (signal.aborted) return false

@@ -62,9 +62,14 @@ export async function fetchSuggestionsForSong(client, songId) {
  * @param {string} suggestionId
  * @param {'approve'|'reject'} action
  * @param {string|null} [reason]
+ * @param {string|null} [translationSourceId]
  */
-export async function reviewSongSuggestion(client, suggestionId, action, reason = null) {
-  const { data, error } = await client.rpc('review_song_suggestion', {
+export async function reviewSongSuggestion(client, suggestionId, action, reason = null, translationSourceId = null) {
+  const { data, error } = translationSourceId && action === 'approve'
+    ? await client.rpc('gc_review_song_translation', {
+        p_suggestion_id: suggestionId, p_source_id: translationSourceId,
+      })
+    : await client.rpc('review_song_suggestion', {
     p_suggestion_id: suggestionId,
     p_action: action,
     p_reason: reason,

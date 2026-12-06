@@ -12,9 +12,19 @@ vi.mock('../../hooks/useSongs', () => ({
   useSongs: () => ({
     songs: [
       {
-        dbId: 's1', id: 'abba', songId: 'abba', title: 'Abba', language: 'en',
+        dbId: 's1', id: 'abba', songId: 'abba', song_group_id: 'abba-group', title: 'Abba', language: 'en',
         originalKey: 'Am', tags: [], authors: [],
         chordpro_content: 'title: Abba\nkey: Am\n[Verse]\nFather we love You\n',
+      },
+      {
+        dbId: 's2', id: 'abba-ko', song_group_id: 'abba-group', title: '아바', language: 'ko',
+        originalKey: 'D', tags: [], authors: [],
+        chordpro_content: 'title: 아바\nkey: D\n[Verse]\n아버지 사랑해요\n',
+      },
+      {
+        dbId: 's3', id: 'standalone', title: 'Standalone', language: 'en',
+        originalKey: 'C', tags: [], authors: [],
+        chordpro_content: 'title: Standalone\nkey: C\n[Verse]\nA song without a translation\n',
       },
     ],
     loading: false,
@@ -86,6 +96,20 @@ describe('SessionViewer', () => {
     expect(screen.queryByText(/Key:/)).not.toBeInTheDocument()
   })
 
+  it('follows the selected lyrics language and falls back to the exact leader chart', async () => {
+    sessionMock.row = {
+      ...LIVE_ROW,
+      items: [...LIVE_ROW.items, { uid: 'i1', kind: 'song', slug: 'standalone', title: 'Standalone' }],
+    }
+    renderAt()
+    expect(await screen.findByText('Father we love You')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ko' } })
+    expect(await screen.findByText('아버지 사랑해요')).toBeInTheDocument()
+    act(() => sessionMock.handlers.onChange({ ...sessionMock.row, current_item_uid: 'i1' }))
+    expect(await screen.findByText('A song without a translation')).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveValue('ko')
+  })
+
   it('shows the leader’s key on the chord tier (chord_code join)', async () => {
     sessionMock.row = {
       id: 'sess-1', code: 'ABC123', chord_code: 'CHORD1', tier: 'chord', status: 'live', setlist_id: null,
@@ -95,6 +119,7 @@ describe('SessionViewer', () => {
     renderAt('CHORD1')
     expect(await screen.findByText('Father we love You')).toBeInTheDocument()
     expect(screen.getByText(/Key:\s*B/)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   it('renders a Bible verse item identically (fetched anonymously)', async () => {

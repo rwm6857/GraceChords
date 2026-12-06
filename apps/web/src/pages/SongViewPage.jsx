@@ -1,3 +1,4 @@
+import { containsHangul } from '../utils/media/hangulFonts'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 // Subpath, not the package barrel: the barrel drags the ~54 KiB Bible reading
@@ -35,7 +36,6 @@ import {
   getGroupByEntryId,
   getLanguageChipLabel,
   resolveGroupEntry,
-  writeSongLanguagePreference,
 } from '../utils/songs/songCatalog'
 import { filterDisplayTags } from '../utils/songs/tags'
 import { countFeatureUse, useSongOpenStats } from '../lib/songStats'
@@ -106,10 +106,12 @@ function buildSongSeo(entry, parsed, id){
 }
 
 export default function SongView(){
-  const { t } = useTranslation('song')
+  const { t } = useTranslation(['song', 'songLanguages'])
   const { id } = useParams()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const requestedKey = searchParams.get('toKey')
+  const explicitKey = useRef(requestedKey)
   const personalParam = searchParams.get('p')
   const { songs, loading: songsLoading } = useSongs()
   const chordStyle = useChordStyle()
@@ -187,11 +189,6 @@ export default function SongView(){
   const songLdJson = JSON.stringify(songSeo.ld || {})
   const mediaYoutube = parsed?.meta?.youtube || parsed?.meta?.meta?.youtube || entry?.youtube || ''
   const baseKey = parsed?.meta?.key || parsed?.meta?.originalkey || entry?.originalKey || 'C'
-
-  useEffect(() => {
-    if (!entry?.language) return
-    writeSongLanguagePreference(entry.language)
-  }, [entry?.id, entry?.language])
 
 
   useEffect(() => {
@@ -272,7 +269,8 @@ export default function SongView(){
       const p = { meta: doc.meta, blocks }
       setParsed(p)
       const baseKey = p?.meta?.key || p?.meta?.originalkey || entry.originalKey || 'C'
-      setToKey(baseKey)
+      explicitKey.current = requestedKey
+      setToKey(requestedKey && /^[A-G][#b]?m?$/.test(requestedKey) ? requestedKey : baseKey)
       const lineCount = blocks.reduce((s,b)=> s + (b.lines?.length || 0), 0)
       const needsCheck = blocks.length > 1 && lineCount > 40
       setJpgDisabled(needsCheck)
@@ -282,7 +280,7 @@ export default function SongView(){
       showToast(`Parse error in "${entry.title}". Check ChordPro syntax.`)
       setErr('Failed to parse song')
     }
-  }, [entry?.chordpro_content, entry?.title, entry?.originalKey])
+  }, [entry?.chordpro_content, entry?.title, entry?.originalKey, requestedKey])
 
   // check for PPTX slides
   useEffect(() => {
@@ -418,8 +416,8 @@ export default function SongView(){
 
   async function checkJpgSupport(showAlert = false) {
     const song = buildSong()
-    const { planSongForJpg, ensureCanvasFonts } = await loadImageLib()
-    const fonts = await ensureCanvasFonts()
+    const { planSongForJpg, ensureCanvasFontsForSong } = await loadImageLib()
+    const fonts = await ensureCanvasFontsForSong(containsHangul(song))
     const res = planSongForJpg(song, { fonts, lyricFamily: fonts.lyricFamily, chordFamily: fonts.chordFamily })
     lastPlan.current = res?.plan || null
     const pages = res?.summary?.pages ?? res?.plan?.layout?.pages?.length ?? 99
@@ -511,9 +509,9 @@ export default function SongView(){
     if (!translationGroup) return
     const next = resolveGroupEntry(translationGroup, language)
     if (!next) return
-    writeSongLanguagePreference(language)
     if (next.id !== entry?.id) {
-      navigate(`/song/${encodeURIComponent(next.id)}`)
+      const keyQuery = explicitKey.current ? `?toKey=${encodeURIComponent(explicitKey.current)}` : ''
+      navigate(`/song/${encodeURIComponent(next.id)}${keyQuery}`)
     }
   }
 
@@ -531,7 +529,7 @@ export default function SongView(){
         <KeySelector
           baseKey={baseKey}
           valueKey={toKey}
-          onChange={(full) => setToKey(full)}
+          onChange={(full) => { explicitKey.current = full; setToKey(full) }}
           aria-label={t('pages:setlist.keyFor', { title })}
         />
         <IconButton
@@ -664,19 +662,20 @@ export default function SongView(){
           <div className="gc-song-title-row">
             <span>{title}</span>
             {translationLanguages.length > 1 ? (
-              <span className="gc-song-language-chips" aria-label="Song language">
-                {translationLanguages.map((code) => (
-                  <Chip
-                    key={code}
-                    variant="filter"
-                    selected={entry?.language === code}
-                    onClick={() => handleLanguageSelect(code)}
-                    title={`Switch to ${getLanguageChipLabel(code)}`}
-                  >
-                    {getLanguageChipLabel(code)}
-                  </Chip>
+              <select
+                className="gc-locale-picker__select"
+                aria-label={t('songLanguages:chartLanguage')}
+                value={entry.language}
+                onChange={event => handleLanguageSelect(event.target.value)}
+              >
+                {translationGroup.variants.map(chart => (
+                  <option key={chart.id} value={chart.language}>
+                    {getLanguageChipLabel(chart.language)} · {chart.title}
+                  </option>
                 ))}
-              </span>
+              </select>
+            ) : entry?.language ? (
+              <span className="gc-tag gc-tag--gray">{getLanguageChipLabel(entry.language)}</span>
             ) : null}
             {isPersonal ? (
               <span className="gc-tag gc-tag--gray">
@@ -765,7 +764,7 @@ export default function SongView(){
           <KeySelector
             baseKey={baseKey}
             valueKey={toKey}
-            onChange={(full) => setToKey(full)}
+            onChange={(full) => { explicitKey.current = full; setToKey(full) }}
             title="Key"
             aria-label={t('pages:setlist.keyFor', { title })}
             style={{ minWidth: 76, padding:'6px 8px', borderRadius:6 }}

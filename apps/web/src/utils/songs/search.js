@@ -7,6 +7,7 @@
  * "tr" matching "Stronger".
  *
  * Scoring (lower = better match):
+ *  -1   – exact normalized title
  *   0   – normalized title starts with the full query
  *   0.5 – a variant title starts with the full query
  *   1   – all query tokens are word-prefixes in the title
@@ -22,9 +23,10 @@
 
 function norm(str) {
   return (str || '')
+    .normalize('NFC')
     .toLowerCase()
     .replace(/['‘’ʼ]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
 }
 
@@ -43,6 +45,7 @@ function scoreItem(item, q, tokens) {
   const titleNorm = norm(item.title)
   const titleWords = wordList(item.title)
 
+  if (titleNorm === q) return -1
   if (titleNorm.startsWith(q)) return 0
 
   if (tokens.every(t => anyWordStartsWith(titleWords, t))) return 1

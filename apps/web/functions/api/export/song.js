@@ -9,9 +9,6 @@
 // pdfium WASM isn't available the image formats respond 501
 // { error: 'image_unavailable' } so clients can fall back to PDF.
 //
-// Fonts: no registerFonts is passed, so the engine falls back to jsPDF's
-// built-in Helvetica/Courier (same trade-off as the Telegram worker —
-// legible, not glyph-identical to the browser's Noto output).
 
 import { renderSingleSongPdfBuffer } from '../../../src/utils/pdf_mvp/pure.js'
 import { toRenderableSong } from '../../../src/utils/pdf_mvp/serverSong.js'
@@ -32,11 +29,11 @@ import pdfiumWasmModule from '@hyzyla/pdfium/pdfium.wasm'
 
 ensureWindowShim()
 
-async function fetchSongRow(env, { song_id, slug }) {
+async function fetchSongRow(env, { song_id, slug }, token) {
   const filter = song_id
     ? `id=eq.${encodeURIComponent(song_id)}&limit=1`
     : `slug=eq.${encodeURIComponent(slug)}&limit=1`
-  const found = await fetchSongsByFilter(env, filter)
+  const found = await fetchSongsByFilter(env, filter, token)
   if (found.error) return found
   if (found.rows.length === 0) return { error: 'Song not found', status: 404 }
   return { song: found.rows[0] }
@@ -72,7 +69,7 @@ export async function onRequest(context) {
   }
   const key = typeof body?.key === 'string' ? body.key.trim() : ''
 
-  const found = await fetchSongRow(env, { song_id: songId, slug })
+  const found = await fetchSongRow(env, { song_id: songId, slug }, auth.token)
   if (found.error) return jsonError(found.error, found.status)
 
   let pdf

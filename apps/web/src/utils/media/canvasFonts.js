@@ -3,6 +3,7 @@
 // Font registration helpers for the JPG/image exporter. PDF font registration
 // lives in src/utils/pdf_mvp/fonts.js. `ensureCanvasFonts` is the only export
 // consumed outside this file (Canvas2D rendering path).
+import { HANGUL_FONTS } from './hangulFonts.js'
 import { publicUrl } from '../network/publicUrl.js'
 
 // Small in-memory cache of fetched font data
@@ -78,4 +79,19 @@ async function fetchAsBase64(url) {
     r.onerror = reject
     r.readAsDataURL(blob)
   })
+}
+
+
+let canvasHangulFonts
+export async function ensureCanvasFontsForSong(hangul) {
+  const fonts = await ensureCanvasFonts()
+  if (!hangul) return fonts
+  canvasHangulFonts ??= Promise.all([
+    [HANGUL_FONTS.regular, '400'], [HANGUL_FONTS.bold, '700'],
+  ].map(async ([file, weight]) => {
+    const face = new FontFace('GraceChordsHangul', `url(${publicUrl(`fonts/${file}`)})`, { weight })
+    document.fonts.add(await face.load())
+  })).catch(error => { canvasHangulFonts = undefined; throw error })
+  await canvasHangulFonts
+  return { ...fonts, lyricFamily: 'GraceChordsHangul' }
 }

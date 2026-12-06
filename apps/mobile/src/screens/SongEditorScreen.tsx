@@ -9,11 +9,14 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   CHROMATIC_KEYS,
   TIME_SIGNATURES,
   LANGUAGE_OPTIONS,
+  getLanguageChipLabel,
+  fetchSongDuplicates,
   SECTION_PRESETS,
   getDiatonicChords,
   insertAtCursor,
@@ -28,6 +31,7 @@ import SymbolIcon from '../components/SymbolIcon'
 import ChordChart from '../components/ChordChart'
 import { useTheme } from '../theme/ThemeProvider'
 import { useSongDraft } from '../lib/useSongDraft'
+import { supabase } from '../lib/supabase'
 import { useUserRole } from '../lib/useUserRole'
 
 // Mobile song editor at parity with the web editor: metadata fields + a ChordPro
@@ -37,11 +41,13 @@ import { useUserRole } from '../lib/useUserRole'
 export default function SongEditorScreen() {
   const t = useTheme()
   const router = useRouter()
+  const { t: tx } = useTranslation(['songLanguages', 'common'])
   const { draftId } = useLocalSearchParams<{ draftId: string }>()
   const { role } = useUserRole()
   const draft = useSongDraft(draftId as string, role)
   const { form, setField, errors, hasErrors, busy, canPublish } = draft
 
+  const [checking, setChecking] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const [tagInput, setTagInput] = useState('')
   const [selection, setSelection] = useState({ start: 0, end: 0 })
@@ -97,9 +103,38 @@ export default function SongEditorScreen() {
     }
   }
 
+  async function confirmAndPublish() {
+    if (checking || busy) return
+    setChecking(true)
+    try {
+      if (!draft.publishedSongId) {
+        const matches = await fetchSongDuplicates(supabase, form)
+        if (matches.length) {
+          const message = matches.slice(0, 6).map(match => (
+            match.slug === draft.translationSourceSlug && match.titleMatch && !match.lyricsSimilarity
+              ? `${match.title} · ${tx('duplicateTitle')}`
+              : match.title
+          )).join('\n')
+          const confirmed = await new Promise<boolean>(resolve => {
+            Alert.alert(tx('possibleDuplicate'), message, [
+              { text: tx('common:cancel'), style: 'cancel', onPress: () => resolve(false) },
+              { text: tx('continue'), onPress: () => resolve(true) },
+            ], { cancelable: true, onDismiss: () => resolve(false) })
+          })
+          if (!confirmed) return
+        }
+      }
+      await run(draft.publish, 'Song published.')
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : String(err))
+    } finally {
+      setChecking(false)
+    }
+  }
+
   const primaryLabel = canPublish ? 'Publish' : 'Submit for review'
   const primaryAction = canPublish
-    ? () => run(draft.publish, 'Song published.')
+    ? confirmAndPublish
     : () => run(draft.submitForReview, 'Submitted for review.')
 
   return (
@@ -132,6 +167,12 @@ export default function SongEditorScreen() {
           </Text>
         </Pressable>
       </View>
+
+      {draft.translationSourceTitle ? (
+        <Text style={{ color: t.colors.sec, paddingHorizontal: t.spacing.lg }}>
+          {tx('translationOf', { title: draft.translationSourceTitle })}
+        </Text>
+      ) : null}
 
       {mode === 'preview' ? (
         <ScrollView contentContainerStyle={{ padding: t.spacing.lg }}>
@@ -220,6 +261,7 @@ export default function SongEditorScreen() {
             <Field label="Language">
               <ChipRow
                 options={LANGUAGE_OPTIONS.filter(Boolean)}
+                format={getLanguageChipLabel}
                 selected={form.language}
                 onSelect={(v) => setField('language', form.language === v ? '' : v)}
               />
@@ -288,7 +330,7 @@ export default function SongEditorScreen() {
               <Button
                 title={busy ? 'Working…' : primaryLabel}
                 onPress={primaryAction}
-                disabled={busy || hasErrors}
+                disabled={busy || checking || hasErrors || Boolean(draft.translationSourceSongId && !form.language)}
               />
               <Button
                 title="Save draft"
@@ -341,8 +383,10 @@ function ChipRow({
   options,
   selected,
   onSelect,
+  format = (value: string) => value,
 }: {
   options: readonly string[]
+  format?: (value: string) => string
   selected: string
   onSelect: (v: string) => void
 }) {
@@ -366,7 +410,7 @@ function ChipRow({
               }}
             >
               <Text style={{ fontSize: 14, fontWeight: '600', color: on ? t.colors.onAccent : t.colors.ink }}>
-                {opt}
+                {format(opt)}
               </Text>
             </Pressable>
           )
