@@ -805,6 +805,23 @@ for (const [label, call] of [
   }
 }
 
+console.log('\nsongDuplicatesJSON:')
+{
+  const lyrics = 'Let morning light awaken every heart and carry hope across the hills'
+  const candidates = [
+    { slug: 'morning', title: 'Morning', status: 'draft', chordpro_content: `[C]${lyrics}` },
+    { slug: 'daylight', title: 'Daylight', status: 'published' },
+  ]
+  const matches = JSON.parse(namespace.songDuplicatesJSON('Daylight', lyrics, JSON.stringify(candidates)))
+  if (matches.length === 2
+    && matches[0].slug === 'morning' && matches[0].lyricsSimilarity === 1 && matches[0].status === 'draft'
+    && matches[1].slug === 'daylight' && matches[1].titleMatch && matches[1].lyricsSimilarity === 0) {
+    console.log('PASS  lyric and title matches cross the bridge with review metadata')
+  } else {
+    fail(`songDuplicatesJSON returned ${JSON.stringify(matches)}`)
+  }
+}
+
 console.log('\nviewer-helper error paths:')
 const viewerBadArgs = [
   ['stepsBetween empty key', () => namespace.stepsBetween('', 'C')],

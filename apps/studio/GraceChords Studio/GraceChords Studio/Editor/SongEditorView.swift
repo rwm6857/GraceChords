@@ -78,6 +78,7 @@ struct SongEditorView: View {
                 availableWidth = width
             }
             .task { await model.load() }
+            .onDisappear { model.cancelDuplicateCheck() }
             .alert("Delete “\(model.windowTitle)”?", isPresented: $showsDeleteConfirmation) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete Song", role: .destructive) {
@@ -88,6 +89,12 @@ struct SongEditorView: View {
             }
             .sheet(isPresented: $model.showsImportSheet) {
                 PDFImportSheet(model: model)
+            }
+            .sheet(isPresented: Binding(
+                get: { !model.duplicateMatches.isEmpty },
+                set: { if !$0 { model.confirmDuplicateSave(false) } }
+            )) {
+                duplicateReview
             }
             // The import has no review step, so this is the one place it asks: the
             // body already has text and is about to be replaced wholesale. An empty
@@ -105,6 +112,40 @@ struct SongEditorView: View {
             } message: {
                 Text("What you have typed will be replaced. This is not saved to the server either way.")
             }
+    }
+
+    private var duplicateReview: some View {
+        VStack(alignment: .leading, spacing: GCSpacing.md) {
+            Text("Possible duplicate song").gcTextStyle(.largeTitle)
+            Text("Review the matching songs in your browser or continue saving this song.")
+                .foregroundStyle(GCColor.sec)
+            ScrollView {
+                VStack(alignment: .leading, spacing: GCSpacing.md) {
+                    ForEach(model.duplicateMatches) { match in
+                        VStack(alignment: .leading, spacing: GCSpacing.xs) {
+                            if let url = match.reviewURL {
+                                Link(match.title, destination: url)
+                            }
+                            Text([match.artist, match.status == .draft ? "Draft" : nil, match.reason]
+                                .compactMap { $0 }.joined(separator: " · "))
+                                .gcTextStyle(.rowSubtitle)
+                                .foregroundStyle(GCColor.sec)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 200)
+            HStack {
+                Spacer()
+                Button("Cancel") { model.confirmDuplicateSave(false) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Continue Saving") { model.confirmDuplicateSave(true) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(GCSpacing.lg)
+        .frame(width: 420)
     }
 
     @ViewBuilder

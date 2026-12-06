@@ -1,4 +1,5 @@
 // Platform-agnostic song queries.
+import { findSongDuplicates } from './songDuplicates'
 //
 // The web app currently issues its songs query inline in
 // apps/web/src/hooks/useSongs.jsx (with a web-specific stale-while-revalidate
@@ -25,6 +26,24 @@ export async function fetchSongList(client, opts = {}) {
     .order('title')
   if (error) throw error
   return data || []
+}
+
+/** Check the visible catalog, including any drafts the caller can read. */
+export async function fetchSongDuplicates(client, song, signal) {
+  const pageSize = 200
+  const candidates = []
+  for (let offset = 0; ; offset += pageSize) {
+    let query = client.from('songs')
+      .select('slug, title, artist, status, chordpro_content')
+      .eq('is_deleted', false)
+      .order('id')
+      .range(offset, offset + pageSize - 1)
+    if (signal) query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error) throw error
+    candidates.push(...data)
+    if (data.length < pageSize) return findSongDuplicates(song, candidates)
+  }
 }
 
 /**

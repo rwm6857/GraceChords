@@ -14,11 +14,14 @@ import {
   songRowToForm,
   formToSongRow,
   canonicalizeForm,
+  deriveUniqueSlug,
 } from '@gracechords/core'
 import { useAuth } from '../../hooks/useAuth'
 import { useRole } from '../../hooks/useRole'
 import { showToast } from '../../utils/app/toast'
 import SongEditorForm from '../../components/editor/SongEditorForm'
+import SongDuplicateDialog from '../../components/editor/SongDuplicateDialog'
+import useSongDuplicateCheck from '../../components/editor/useSongDuplicateCheck'
 import { pptxKeyStem } from '../../utils/songs/pptxKey'
 import { isBodyDirective } from '../../utils/songs/chordproImport'
 import ChordProEditor from '../../components/editor/ChordProEditor'
@@ -40,15 +43,6 @@ const BLANK_FORM = {
   pptx_url: '',
   tags: [],
   chordpro_content: '',
-}
-
-// Derive a URL-safe slug from a title
-function slugify(title) {
-  return (title || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '')
 }
 
 function ConfirmDialog({ title, body, confirmLabel, confirmVariant = 'destructive', onConfirm, onCancel }) {
@@ -74,6 +68,7 @@ function DesktopEditorPage() {
   const { slug: slugParam } = useParams()
   const [searchParams] = useSearchParams()
   const personalParam = searchParams.get('p')
+  const isNewSong = !slugParam || slugParam === '_new_'
   const navigate = useNavigate()
   const { session } = useAuth()
   const { role, isAtLeast } = useRole()
@@ -91,6 +86,7 @@ function DesktopEditorPage() {
   const [notFound, setNotFound] = useState(false)
   const [loadingError, setLoadingError] = useState(null)
   const [submitted, setSubmitted] = useState(false)
+  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, personalParam || slugParam)
 
   // Modals / overlays
   const [showPreview, setShowPreview] = useState(false)
@@ -136,7 +132,7 @@ function DesktopEditorPage() {
     setNotFound(false)
     setLoadingError(null)
 
-    if (!slugParam) {
+    if (isNewSong) {
       setSong(null)
       setPersonalId(null)
       setFormValues(BLANK_FORM)
@@ -190,7 +186,7 @@ function DesktopEditorPage() {
 
     load()
     return () => { cancelled = true }
-  }, [slugParam, personalParam])
+  }, [slugParam, personalParam, isNewSong])
 
   // ---- Debounced search ----
   useEffect(() => {
@@ -389,25 +385,9 @@ function DesktopEditorPage() {
     if (error) console.error('Audit log error:', error.message)
   }
 
-  // Derive a slug that doesn't conflict with other songs
-  async function deriveUniqueSlug(title, currentId) {
-    const base = slugify(title)
-    if (!base) return ''
-    let candidate = base
-    let n = 2
-    while (true) {
-      const { data } = await supabase
-        .from('songs')
-        .select('id')
-        .eq('slug', candidate)
-        .maybeSingle()
-      if (!data || data.id === currentId) return candidate
-      candidate = `${base}_${n++}`
-    }
-  }
-
   // ---- Save ----
   async function handleSave() {
+    if (saving || (personalParam ? personalId !== personalParam : !isNewSong && !song)) return
     setSubmitted(true)
 
     // Validate required fields
@@ -419,10 +399,9 @@ function DesktopEditorPage() {
     }
     if (Object.keys(errors).length > 0) return
 
-    if (saving) return
     setSaving(true)
 
-    const isNew = !song
+    const isNew = isNewSong && !personalParam
     const payload = { ...formValues }
 
     try {
@@ -431,12 +410,11 @@ function DesktopEditorPage() {
         try {
           await updatePersonalSong(supabase, personalId, formToSongRow(canonicalizeForm(payload)))
         } catch (err) {
-          showToast(`Error saving draft: ${err.message}`); setSaving(false); return
+          showToast(`Error saving draft: ${err.message}`); return
         }
         showToast('Draft saved')
         setIsDirty(false)
         setSavedFormValues(formValues)
-        setSaving(false)
         return
       }
 
@@ -449,7 +427,7 @@ function DesktopEditorPage() {
             personalSongId: null,
           })
         } catch (err) {
-          showToast(`Error submitting suggestion: ${err.message}`); setSaving(false); return
+          showToast(`Error submitting suggestion: ${err.message}`); return
         }
         await writeAuditLog('suggestion_submitted', song?.id, song?.slug, formValues.title, payload, null)
         showToast('Suggestion submitted for review')
@@ -457,8 +435,8 @@ function DesktopEditorPage() {
         setSavedFormValues(formValues)
 
       } else {
-        // Derive slug silently
-        const slug = await deriveUniqueSlug(payload.title, song?.id)
+        if (isNew && !await confirmNewSong()) return
+        const slug = await deriveUniqueSlug(supabase, payload.title, { currentId: song?.id })
 
         const upsertPayload = {
           title: payload.title,
@@ -478,13 +456,11 @@ function DesktopEditorPage() {
         }
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
-        const { data: savedSong, error } = await supabase
-          .from('songs')
-          .upsert(upsertPayload, { onConflict: 'slug' })
-          .select()
-          .single()
+        const songs = supabase.from('songs')
+        const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
+        const { data: savedSong, error } = await write.select().single()
 
-        if (error) { showToast(`Error saving song: ${error.message}`); setSaving(false); return }
+        if (error) { showToast(`Error saving song: ${error.message}`); return }
 
         await writeAuditLog('direct_save', savedSong.id, savedSong.slug, savedSong.title, upsertPayload, null)
         showToast('Song saved')
@@ -498,10 +474,10 @@ function DesktopEditorPage() {
       }
 
     } catch (err) {
-      showToast(`Unexpected error: ${err.message}`)
+      showToast(`Error saving song: ${err.message}`)
+    } finally {
+      setSaving(false)
     }
-
-    setSaving(false)
   }
 
   // ---- Submit a personal draft for review ----
@@ -628,6 +604,8 @@ function DesktopEditorPage() {
           {song ? `Edit: ${song.title} – GraceChords` : 'Song Editor – GraceChords'}
         </title>
       </Helmet>
+
+      {duplicateWarning && <SongDuplicateDialog {...duplicateWarning} />}
 
       {/* Confirm dialog (discard / delete / nav guard) */}
       {confirmDialog && (

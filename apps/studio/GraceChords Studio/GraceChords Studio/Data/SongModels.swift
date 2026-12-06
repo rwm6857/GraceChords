@@ -32,6 +32,40 @@ enum SongStatus: String, Codable, Hashable, CaseIterable {
     }
 }
 
+struct SongDuplicateCandidate: Codable {
+    let slug: String
+    let title: String
+    let artist: String?
+    let status: SongStatus
+    let chordproContent: String?
+
+    enum CodingKeys: String, CodingKey {
+        case slug, title, artist, status
+        case chordproContent = "chordpro_content"
+    }
+}
+
+struct SongDuplicateMatch: Decodable, Identifiable {
+    let slug: String
+    let title: String
+    let artist: String?
+    let status: SongStatus
+    let titleMatch: Bool
+    let lyricsSimilarity: Double
+
+    var id: String { slug }
+
+    var reason: String {
+        if titleMatch && lyricsSimilarity > 0 { return "Matching title and lyrics" }
+        return titleMatch ? "Matching title" : "Matching lyrics"
+    }
+
+    var reviewURL: URL? {
+        let path = status == .draft ? "portal/editor" : "songs"
+        return URL(string: "https://www.gracechords.com/\(path)")?.appendingPathComponent(slug)
+    }
+}
+
 /// A library row — everything except the ChordPro body.
 struct SongListItem: Codable, Identifiable, Hashable {
     let id: String
