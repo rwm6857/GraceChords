@@ -241,6 +241,17 @@ async function handleTextMessage(env, ctx, message, options = {}) {
     }
   } else {
     const groupLimit = await checkGroupRateLimit(env, chatId)
+    const userLimit = groupLimit.ok && telegramUserId
+      ? await checkRateLimit(env, telegramUserId)
+      : { ok: true }
+    if (!userLimit.ok) {
+      await sendMessage(env.TELEGRAM_BOT_TOKEN, {
+        chat_id: chatId,
+        text: `Whoa, slow down — try again in ${formatCooldown(userLimit.retryAfterSeconds)}.`,
+        reply_to_message_id: replyToMessageId,
+      })
+      return
+    }
     if (!groupLimit.ok) {
       await sendMessage(env.TELEGRAM_BOT_TOKEN, {
         chat_id: chatId,
@@ -463,6 +474,11 @@ async function handleGuestMessage(env, ctx, message) {
   const callerId = message.from?.id ?? message.guest_bot_caller_user?.id
   const scope = callerId ? `guest:${callerId}` : null
 
+  if (callerId) {
+    const limit = await checkRateLimit(env, callerId)
+    if (!limit.ok) return replyText(`Whoa, slow down — try again in ${formatCooldown(limit.retryAfterSeconds)}.`)
+  }
+
   // A number after we offered a numbered list resumes that disambiguation.
   // If there's no pending list, fall through and treat the number as a search.
   const selection = parseSelectionNumber(payload)
@@ -502,6 +518,17 @@ async function handleCallbackQuery(env, ctx, cbq) {
   ctx.waitUntil(answerCallbackQuery(env.TELEGRAM_BOT_TOKEN, cbq.id, '').catch(() => {}))
 
   if (!chatId) return
+
+  if (cbq.from?.id) {
+    const limit = await checkRateLimit(env, cbq.from.id)
+    if (!limit.ok) {
+      await sendMessage(env.TELEGRAM_BOT_TOKEN, {
+        chat_id: chatId,
+        text: `Whoa, slow down — try again in ${formatCooldown(limit.retryAfterSeconds)}.`,
+      })
+      return
+    }
+  }
 
   if (data.startsWith('pdf:')) {
     const [, songId, key] = data.split(':')

@@ -12,7 +12,9 @@ export default function LoginPage() {
   const { isLoggedIn, loading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = new URLSearchParams(location.search).get('redirect') || '/'
+  const rawRedirect = new URLSearchParams(location.search).get('redirect') || '/'
+  // Same-site paths only: `//host` and `/\host` are protocol-relative.
+  const redirectTo = /^\/(?![/\\])/.test(rawRedirect) ? rawRedirect : '/'
 
   const [isDark, setIsDark] = useState(
     () => document.documentElement.dataset.theme === 'dark'

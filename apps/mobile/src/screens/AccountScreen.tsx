@@ -465,6 +465,7 @@ function NameSheetContent({ value, onChange, busy, onSave }: NameSheetProps) {
         <TextInput
           value={value}
           onChangeText={onChange}
+          maxLength={100}
           placeholder={tx('nameSheet.placeholder')}
           placeholderTextColor={t.colors.sec}
           autoCapitalize="words"

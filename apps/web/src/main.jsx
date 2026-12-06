@@ -78,8 +78,7 @@ function resetServiceWorkerIfRequested(){
 
     url.searchParams.delete('reset_sw')
     url.searchParams.set('v', String(Date.now()))
-    const search = url.searchParams.toString()
-    window.location.replace(`${url.pathname}${search ? `?${search}` : ''}${url.hash}`)
+    window.location.replace(url.href)
   })()
 }
 
@@ -98,7 +97,7 @@ function recoverFromMissingStylesheets(){
     if (shouldRecover && !alreadyRetried) {
       url.searchParams.set('css_retry', '1')
       url.searchParams.set('v', String(Date.now()))
-      window.location.replace(`${url.pathname}?${url.searchParams.toString()}${url.hash}`)
+      window.location.replace(url.href)
       return
     }
     if (alreadyRetried && !shouldRecover) {

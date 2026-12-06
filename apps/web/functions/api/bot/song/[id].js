@@ -21,13 +21,14 @@ export async function onRequest(context) {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
   const filter = isUuid ? `id=eq.${encodeURIComponent(id)}` : `slug=eq.${encodeURIComponent(id)}`
   const select = 'id,slug,title,artist,default_key,chordpro_content,tags'
-  const resp = await supabaseQuery(env, `songs?select=${select}&${filter}&is_deleted=eq.false&limit=1`, {
+  const resp = await supabaseQuery(env, `songs?select=${select}&${filter}&is_deleted=eq.false&status=eq.published&limit=1`, {
     method: 'GET',
   })
 
   if (!resp.ok) {
     const text = await resp.text().catch(() => '')
-    return jsonError(`Supabase query failed: ${resp.status} ${text}`, 502)
+    console.error('bot song query failed', resp.status, text)
+    return jsonError('Song lookup failed', 502)
   }
   const rows = await resp.json()
   if (!Array.isArray(rows) || rows.length === 0) {

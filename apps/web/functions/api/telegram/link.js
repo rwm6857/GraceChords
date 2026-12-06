@@ -160,7 +160,8 @@ export async function onRequest(context) {
     )
     if (!resp.ok) {
       const text = await resp.text().catch(() => '')
-      return jsonError(`Unlink failed: ${resp.status} ${text}`, 502)
+      console.error('telegram unlink failed', resp.status, text)
+      return jsonError('Unlink failed', 502)
     }
     return json({ linked: false })
   }
@@ -206,7 +207,8 @@ export async function onRequest(context) {
     if (resp.status === 409 || /telegram_user_id/.test(text)) {
       return jsonError('This Telegram account is already linked to another user', 409)
     }
-    return jsonError(`Link failed: ${resp.status} ${text}`, 502)
+    console.error('telegram link failed', resp.status, text)
+    return jsonError('Link failed', 502)
   }
 
   return json({

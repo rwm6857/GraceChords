@@ -80,7 +80,8 @@ export async function onRequest(context) {
   })
   if (!insertResp.ok) {
     const text = await insertResp.text().catch(() => '')
-    return jsonError(`Report insert failed: ${insertResp.status} ${text}`.trim(), 502)
+    console.error('report insert failed', insertResp.status, text)
+    return jsonError('Report insert failed', 502)
   }
 
   // Look up the reported reflection so the alert carries what the admin needs.

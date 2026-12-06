@@ -11,7 +11,9 @@ function timingSafeEqual(a, b) {
 // on every callback. https://core.telegram.org/bots/api#setwebhook
 export function verifyTelegramWebhookSecret(request, env) {
   const expected = env.TELEGRAM_WEBHOOK_SECRET
-  if (!expected) return true // not configured → accept (dev mode)
+  // Fail closed: without the secret anyone could POST forged updates with an
+  // arbitrary from.id. For local dev, put the secret in .dev.vars.
+  if (!expected) return false
   const given = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || ''
   return timingSafeEqual(given, expected)
 }

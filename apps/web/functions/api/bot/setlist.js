@@ -42,12 +42,13 @@ export async function onRequest(context) {
 
   const select = 'id,slug,title,artist,default_key,chordpro_content,tags'
   const inList = `(${ids.map(encodeURIComponent).join(',')})`
-  const resp = await supabaseQuery(env, `songs?select=${select}&id=in.${inList}&is_deleted=eq.false`, {
+  const resp = await supabaseQuery(env, `songs?select=${select}&id=in.${inList}&is_deleted=eq.false&status=eq.published`, {
     method: 'GET',
   })
   if (!resp.ok) {
     const text = await resp.text().catch(() => '')
-    return jsonError(`Supabase query failed: ${resp.status} ${text}`, 502)
+    console.error('bot setlist query failed', resp.status, text)
+    return jsonError('Song lookup failed', 502)
   }
   const rows = await resp.json()
   const byId = new Map((Array.isArray(rows) ? rows : []).map(r => [r.id, r]))

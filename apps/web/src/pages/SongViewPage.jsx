@@ -641,7 +641,7 @@ export default function SongView(){
             className="gc-btn--telegram"
           />
         ) : null}
-        {entry?.gracetracks_url && (
+        {/^https:\/\//i.test(entry?.gracetracks_url || '') && (
           <a
             href={entry.gracetracks_url}
             target="_blank"
