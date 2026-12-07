@@ -110,7 +110,7 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
   const [chordStyle, setChordStyle] = useState<ChordStyle>(() => getDefaultsSnapshot().chordStyle)
   const [accidental, setAccidental] = useState<Accidental>('sharp')
   const accidentalTouched = useRef(false)
-  const [chartAreaH, setChartAreaH] = useState(0)
+  const [chartArea, setChartArea] = useState({ width: 0, height: 0 })
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null)
 
@@ -310,7 +310,7 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
   // use. The header here is static (it carries live state, so it never hides),
   // which is why headerH is 0: the ScrollView already starts below it.
   const autoFit = useChartAutoFit({
-    chartAreaH,
+    chartArea,
     headerH: 0,
     horizontalPadding: t.spacing.lg,
     columnGap: t.spacing.lg,
@@ -455,7 +455,7 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
 
       {/* Content. The wrapper is measured so auto-fit knows the height it has
           to fill; the reconnect banner above it shrinks that, as it should. */}
-      <View style={{ flex: 1 }} onLayout={(e) => setChartAreaH(e.nativeEvent.layout.height)}>
+      <View style={{ flex: 1 }} onLayout={(e) => setChartArea(e.nativeEvent.layout)}>
         <ScrollView
           ref={scrollRef}
           onScroll={onScroll}

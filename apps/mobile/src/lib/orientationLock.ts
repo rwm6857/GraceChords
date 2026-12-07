@@ -18,8 +18,8 @@ export async function applyOrientationLock(): Promise<void> {
       // and the two-column chart mode depend on this.
       await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.ALL)
     } else {
-      // Phones (and unknown/desktop/TV — safest default): lock to portrait,
-      // preserving the app's prior behavior.
+      // Keep the existing portrait preference. A resizable iOS 27 scene
+      // can still rotate, so the layout follows the available viewport.
       await ScreenOrientation.lockAsync(
         ScreenOrientation.OrientationLock.PORTRAIT_UP,
       )

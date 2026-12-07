@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -25,7 +25,7 @@ export default function SpritePickerScreen() {
   const router = useRouter()
   const { mode } = useLocalSearchParams<{ mode?: string }>()
   const isEdit = mode === 'edit'
-  const { width } = useWindowDimensions()
+  const [width, setWidth] = useState(0)
   const { spriteId: currentSprite } = useProfileSprite()
   const [selected, setSelected] = useState<SpriteId | null>(null)
   const [touched, setTouched] = useState(false)
@@ -42,7 +42,7 @@ export default function SpritePickerScreen() {
   // width — an exact fit is prone to sub-pixel rounding that wraps the third
   // tile and collapses the grid to 2 columns.
   const gridGap = t.spacing.lg
-  const tileSize = Math.floor((width - t.spacing.lg * 2 - gridGap * 2) / 3)
+  const tileSize = Math.max(0, Math.floor((width - t.spacing.lg * 2 - gridGap * 2) / 3))
 
   async function finish(sprite: SpriteId | null) {
     setBusy(true)
@@ -69,7 +69,7 @@ export default function SpritePickerScreen() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <Pressable
         onPress={() => router.back()}
         accessibilityRole="button"

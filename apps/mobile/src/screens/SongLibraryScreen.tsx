@@ -122,7 +122,7 @@ export default function SongLibraryScreen() {
   // Grid columns: tablet-only (tokens layout.libraryColumns), 1 on phones —
   // the single-column path renders exactly as before (no chunking at all).
   const columns = isTablet
-    ? width > height
+    ? width - insets.left - insets.right > height
       ? t.layout.libraryColumns.landscape
       : t.layout.libraryColumns.portrait
     : 1

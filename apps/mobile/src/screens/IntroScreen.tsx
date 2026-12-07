@@ -1,4 +1,4 @@
-import { type ComponentRef, useRef, useState } from 'react'
+import { type ComponentRef, useLayoutEffect, useRef, useState } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -12,6 +12,7 @@ import {
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
+import Screen from '../components/Screen'
 import SymbolIcon, { type SymbolIconProps } from '../components/SymbolIcon'
 import SettingsCard from '../components/Card'
 import ListRow from '../components/ListRow'
@@ -153,10 +154,11 @@ function Card({
 }) {
   const isTitle = variant === 'title'
   return (
-    <View
-      style={{
-        width,
-        flex: 1,
+    <ScrollView
+      style={{ width }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{
+        flexGrow: 1,
         // Title card centers as a block; informational cards keep the shared
         // top anchor that holds their headings still across page changes.
         ...(isTitle
@@ -189,7 +191,7 @@ function Card({
         {body}
       </Text>
       {children}
-    </View>
+    </ScrollView>
   )
 }
 
@@ -198,10 +200,18 @@ export default function IntroScreen() {
   const router = useRouter()
   const { t: tx, i18n } = useTranslation('intro')
   const insets = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
+  const { width: windowWidth, height } = useWindowDimensions()
+  const width = Math.max(1, windowWidth - insets.left - insets.right)
   const { reduceMotion } = useAccessibilityFlags()
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
   const [page, setPage] = useState(0)
+  const previousPageWidth = useRef(width)
+
+  useLayoutEffect(() => {
+    if (previousPageWidth.current === width) return
+    previousPageWidth.current = width
+    scroller.current?.scrollTo({ x: page * width, animated: false })
+  }, [page, width])
 
   const isLast = page === CARD_COUNT - 1
   // Heading sits in the upper third — high enough that cards 1 and 3 don't read
@@ -276,7 +286,7 @@ export default function IntroScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.colors.bg }}>
+    <Screen edges={['left', 'right']}>
       {/* Top bar: progress dots left, Skip right. Skip is available on every
           card and behaves exactly like finishing. */}
       <View
@@ -324,6 +334,7 @@ export default function IntroScreen() {
         ref={scroller}
         horizontal
         pagingEnabled
+        contentInsetAdjustmentBehavior="never"
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onScrollEnd}
         // Both handlers, because a slow drag that settles with no momentum does
@@ -441,6 +452,6 @@ export default function IntroScreen() {
           </Text>
         </Pressable>
       </View>
-    </View>
+    </Screen>
   )
 }

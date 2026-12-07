@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Linking, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Linking, Pressable, Text, ScrollView, View } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -117,7 +117,7 @@ export default function TunerScreen({ embedded }: { embedded?: boolean }) {
   const { t: tx } = useTranslation(['utilities', 'common', 'nav'])
   const { differentiateWithoutColor } = useAccessibilityFlags()
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const [width, setWidth] = useState(0)
   const [barH, setBarH] = useState(0)
 
   const needleCents = useSharedValue(0)
@@ -153,7 +153,7 @@ export default function TunerScreen({ embedded }: { embedded?: boolean }) {
     }, [start, stop])
   )
 
-  const meterWidth = Math.min(width - t.spacing.lg * 2, 420)
+  const meterWidth = Math.max(0, Math.min(width - t.spacing.lg * 2, 420))
   const radius = meterWidth * 0.44
 
   const needleStyle = useAnimatedStyle(() => ({
@@ -171,9 +171,10 @@ export default function TunerScreen({ embedded }: { embedded?: boolean }) {
 
   return (
     <Screen edges={['left', 'right']}>
-      <View
-        style={{
-          flex: 1,
+      <ScrollView
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        contentContainerStyle={{
+          flexGrow: 1,
           paddingTop: barH + t.spacing.lg,
           paddingHorizontal: t.spacing.lg,
           paddingBottom: insets.bottom + t.spacing.xl,
@@ -346,7 +347,7 @@ export default function TunerScreen({ embedded }: { embedded?: boolean }) {
             </Text>
           </>
         )}
-      </View>
+      </ScrollView>
 
       {/* Scroll-behind top bar, same pattern as Settings/About. */}
       <GlassSurface

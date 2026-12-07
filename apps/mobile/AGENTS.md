@@ -60,14 +60,12 @@ an authenticated-only route gate.
 - `@gracechords/core` is consumed as TS source; `metro.config.js` is exactly
   `getDefaultConfig(__dirname)` and must stay override-free. Never add a build step
   to core to make mobile work.
-- `expo-doctor` has **three expected failures** — confirm they are still these,
+- `expo-doctor` has **two expected failures** — confirm they are still these,
   and don't "fix" them:
   1. **Duplicate `react`** — npm hoists web's React 18 to the root; Expo CLI's
      sticky resolution still bundles exactly one React (mobile's 19).
   2. **`app.json` schema rejects `newArchEnabled`** — keep it: prebuild still reads
      it, and deleting it drops `RCTNewArchEnabled` from the iOS `Info.plist`.
-  3. **Patch drift within the current SDK** — align with `npx expo install --fix` in its own
-     commit, never inside a release commit.
 
 ## Supabase & data
 - Client: `src/lib/supabase.ts` via core's `createGcSupabase` — never `createClient`.

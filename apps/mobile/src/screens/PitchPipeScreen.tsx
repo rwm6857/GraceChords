@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Pressable, Switch, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, Switch, Text, ScrollView, View } from 'react-native'
 import { router, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTranslation } from 'react-i18next'
@@ -95,7 +95,7 @@ export default function PitchPipeScreen({ embedded }: { embedded?: boolean }) {
   const t = useTheme()
   const { t: tx } = useTranslation(['utilities', 'common', 'nav'])
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const [width, setWidth] = useState(0)
   const [barH, setBarH] = useState(0)
 
   const [octave, setOctave] = useState(DEFAULT_OCTAVE)
@@ -123,7 +123,7 @@ export default function PitchPipeScreen({ embedded }: { embedded?: boolean }) {
     if (activeNote && next !== octave) retune(activeNote.noteIndex, next)
   }
 
-  const ringSize = Math.min(width - t.spacing.lg * 2, 340)
+  const ringSize = Math.max(0, Math.min(width - t.spacing.lg * 2, 340))
   const activeLabel = activeNote ? CHROMATIC_NOTES[activeNote.noteIndex] : null
   const octaveOffset = octave - DEFAULT_OCTAVE
   const octaveOffsetLabel = octaveOffset === 0 ? '0' : octaveOffset > 0 ? `+${octaveOffset}` : `${octaveOffset}`
@@ -141,9 +141,10 @@ export default function PitchPipeScreen({ embedded }: { embedded?: boolean }) {
 
   return (
     <Screen edges={['left', 'right']}>
-      <View
-        style={{
-          flex: 1,
+      <ScrollView
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        contentContainerStyle={{
+          flexGrow: 1,
           paddingTop: barH + t.spacing.lg,
           paddingHorizontal: t.spacing.lg,
           paddingBottom: insets.bottom + t.spacing.xl,
@@ -284,7 +285,7 @@ export default function PitchPipeScreen({ embedded }: { embedded?: boolean }) {
             />
           </View>
         </Card>
-      </View>
+      </ScrollView>
 
       {/* Scroll-behind top bar, same pattern as Tuner/Settings. */}
       <GlassSurface
