@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useIsFocused } from '@react-navigation/native'
+import { useIsFocused } from 'expo-router'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 
 // "Keep screen awake" — engaged from the Song Viewer / Setlist Performer view

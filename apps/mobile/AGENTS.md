@@ -32,7 +32,8 @@ an authenticated-only route gate.
 
 ## Stack
 - **Expo SDK 58, pinned.** Bump only with `npx expo install expo@<sdk> --fix`.
-  Expo Router 58, TypeScript 6, React 19.3, React Native 0.88.
+  Expo Router 58, TypeScript 6, React 19.3, React Native 0.88. Import navigation
+  hooks and theme primitives from `expo-router` so they share the router's context.
   Use Node 22.13+ for workspace installs. The native iOS deployment target is 16.4.
 - **CNG:** `ios/` and `android/` are gitignored and never committed (`npx expo prebuild`
   regenerates them). `app.json` + config plugins (`plugins/`) are the source of

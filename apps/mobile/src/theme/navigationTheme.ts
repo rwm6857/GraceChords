@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { DarkTheme, DefaultTheme, type Theme } from '@react-navigation/native'
+import { DarkTheme, DefaultTheme } from 'expo-router'
 import { useTheme } from './ThemeProvider'
 
 // React Navigation's theme, rebuilt from OUR tokens.
@@ -19,7 +19,7 @@ import { useTheme } from './ThemeProvider'
 // override and exposes no prop for; matching the backdrop is the fix available
 // to us from JS.)
 
-export function useNavigationTheme(): Theme {
+export function useNavigationTheme(): typeof DefaultTheme {
   const t = useTheme()
   const base = t.mode === 'dark' ? DarkTheme : DefaultTheme
   return useMemo(

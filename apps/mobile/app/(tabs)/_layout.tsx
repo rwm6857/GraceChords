@@ -1,6 +1,6 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
 import { Platform } from 'react-native'
-import { ThemeProvider as NavThemeProvider } from '@react-navigation/native'
+import { ThemeProvider as NavThemeProvider } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../src/theme/ThemeProvider'
 import { useNavigationTheme } from '../../src/theme/navigationTheme'

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useIsFocused } from '@react-navigation/native'
+import { useIsFocused } from 'expo-router'
 import {
   SONG_STATS_RULES,
   createSongStatsDataSource,
