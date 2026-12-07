@@ -34,8 +34,6 @@ The SDK 58 release uses the iOS 27.2 SDK and targets iOS 16.4 and later.
 The shared native dependencies also require an Android Release build and
 smoke test. The iOS build uses the pinned Xcode 27.2 EAS image. Prebuild
 generates the scene delegate and launch screen from the Expo configuration.
-CocoaPods builds Expo modules from source on iOS because the SDK 58.1 prebuilt
-Swift modules on this release train were compiled with a newer Xcode toolchain.
 
 - Confirm the version in App Store Connect before opening the train. Use
   `1.3.0` for the first SDK 58 binary and its app-version-based OTA runtime.
