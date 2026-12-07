@@ -54,7 +54,7 @@ export function parseSlugForm(idsParam: string, toKeysParam: string): ImportedEn
  * through to "unresolved". A malformed code decodes to an empty list.
  */
 export function parseCodeForm(code: string, songs: Song[]): ImportedEntry[] {
-  const catalogBySlug = (songs || []).map((s) => ({ id: s.slug }))
+  const catalogBySlug = (songs || []).map((s) => ({ id: s.slug, legacy_setcode_order: s.legacy_setcode_order }))
   const res = decodeSet(catalogBySlug, code)
   if (!res || res.error) return []
   return (res.entries || []).map((e: { id: string; toKey: string }) => ({

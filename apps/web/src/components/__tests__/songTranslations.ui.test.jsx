@@ -58,7 +58,7 @@ describe('translation linking UI behavior', () => {
 
   beforeEach(() => {
     localStorage.clear()
-    localStorage.setItem('pref:songLanguage', 'tr')
+    localStorage.setItem('pref:preferredSongLanguage', 'tr')
     restoreFetch = mockFetch()
     const originalGetContext = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
@@ -78,7 +78,7 @@ describe('translation linking UI behavior', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows translated card title and links to translated id in Songs list', async () => {
+  it('shows only the selected library language and persists changes', async () => {
     render(
       <HelmetProvider>
         <MemoryRouter initialEntries={['/songs']}>
@@ -90,19 +90,18 @@ describe('translation linking UI behavior', () => {
     )
 
     expect(await screen.findByText('Rab Bizi Gönder')).toBeInTheDocument()
-    expect(screen.getByText('No Translation in Selected Language')).toBeInTheDocument()
-
-    const options = screen.getAllByRole('option')
-    expect(options[0]).toHaveTextContent('Rab Bizi Gönder')
-    expect(options[1]).toHaveTextContent('Only English')
+    expect(screen.queryByText('Only English')).not.toBeInTheDocument()
 
     const translatedLink = screen.getByText('Rab Bizi Gönder').closest('a')
-    const fallbackLink = screen.getByText('Only English').closest('a')
     expect(translatedLink?.getAttribute('href')).toBe('/song/send-us-lord-tr')
-    expect(fallbackLink?.getAttribute('href')).toBe('/song/only-en')
+
+    fireEvent.change(screen.getByDisplayValue('Türkçe'), { target: { value: 'en' } })
+    expect(screen.getByText('Only English').closest('a')?.getAttribute('href')).toBe('/song/only-en')
+    expect(screen.queryByText('Rab Bizi Gönder')).not.toBeInTheDocument()
+    expect(localStorage.getItem('pref:preferredSongLanguage')).toBe('en')
   })
 
-  it('switches to linked translation id in SongView when language chip is clicked', async () => {
+  it('switches to linked translation id in SongView when chart language is selected', async () => {
     render(
       <HelmetProvider>
         <MemoryRouter initialEntries={['/song/send-us-lord-en']}>
@@ -114,7 +113,8 @@ describe('translation linking UI behavior', () => {
     )
 
     expect(await screen.findByText('Send Us Lord')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'TR' }))
+    localStorage.setItem('pref:preferredSongLanguage', 'en')
+    fireEvent.change(screen.getAllByRole('combobox').find(select => select.value === 'en'), { target: { value: 'tr' } })
 
     expect(await screen.findByText('Rab Bizi Gönder')).toBeInTheDocument()
     // The chord sheet renders chord-over-lyric, so each syllable lands in its
@@ -125,7 +125,7 @@ describe('translation linking UI behavior', () => {
     expect(sheet.textContent).toContain('ıüşiçöğ')
     expect(sheet.textContent).toContain('IÜŞİÇÖĞ')
     await waitFor(() => {
-      expect(localStorage.getItem('pref:songLanguage')).toBe('tr')
+      expect(localStorage.getItem('pref:preferredSongLanguage')).toBe('en')
     })
   })
 })

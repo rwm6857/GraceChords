@@ -1,3 +1,4 @@
+import { getLanguageChipLabel } from '@gracechords/core/songs/songCatalog'
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import KeySelector from '../../components/KeySelector'
@@ -21,8 +22,10 @@ export default function SetTable({
   onRemove,
   onDuplicate,
   onKeyChange,
+  catalog,
+  onChangeChart,
 }) {
-  const { t } = useTranslation('pages')
+  const { t } = useTranslation(['pages', 'songLanguages'])
   const [dragKey, setDragKey] = useState(null)
   const [overKey, setOverKey] = useState(null)
 
@@ -48,6 +51,7 @@ export default function SetTable({
         {items.map((item, index) => {
           const song = item.song
           const isVerse = !!song.verse
+          const charts = catalog?.groupByEntryId?.get(song.slug)?.variants || []
           const selected = item.entryKey === selectedKey
           const classes = [
             'gc-set-row',
@@ -105,6 +109,19 @@ export default function SetTable({
               </td>
               <td className="gc-set-title-cell">
                 <span className="gc-set-song-title">{song.title || t('setlist.scripture')}</span>
+                {charts.length > 1 ? (
+                  <select className="gc-locale-picker__select" aria-label={t('songLanguages:changeLanguage')}
+                    value={song.slug} onClick={event => event.stopPropagation()}
+                    onChange={event => onChangeChart?.(item.entryKey, catalog.byId.get(event.target.value))}>
+                    {charts.map(chart => (
+                      <option key={chart.id} value={chart.id}>
+                        {getLanguageChipLabel(chart.language)} · {chart.title}
+                      </option>
+                    ))}
+                  </select>
+                ) : !isVerse && song.language ? (
+                  <span className="gc-tag gc-tag--gray">{getLanguageChipLabel(song.language)}</span>
+                ) : null}
                 {isVerse && song.translation ? (
                   <span className="gc-verse-badge">{song.translation}</span>
                 ) : null}

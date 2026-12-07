@@ -1,7 +1,7 @@
+import { LANGUAGE_OPTIONS, getLanguageChipLabel } from '@gracechords/core'
 import React, { useRef } from 'react'
 
 const TIME_SIGNATURES = ['4/4', '3/4', '2/4', '6/8']
-const LANGUAGE_OPTIONS = ['', 'English', 'Turkish', 'Spanish', 'Arabic', 'Korean', 'Other']
 
 function normalizeYoutubeInput(raw) {
   if (!raw) return { id: '', valid: true }
@@ -67,7 +67,7 @@ export default function MobileDetailsTab({ values, onChange }) {
             value={values.language || ''}
             onChange={e => onChange({ ...values, language: e.target.value })}
           >
-            {LANGUAGE_OPTIONS.map(l => <option key={l} value={l}>{l || '—'}</option>)}
+            {LANGUAGE_OPTIONS.map(l => <option key={l} value={l}>{l ? getLanguageChipLabel(l) : '—'}</option>)}
           </select>
         </div>
         <div className="gc-me-field">

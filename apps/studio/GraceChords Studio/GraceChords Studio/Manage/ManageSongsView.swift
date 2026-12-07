@@ -25,6 +25,8 @@ struct ManageSongsView: View {
     var onSessionExpired: () -> Void
 
     @State private var query = ""
+    @State private var showsTranslationLink = false
+    @State private var translationQuery = ""
     /// Where we are trying to go while the editor has unsaved work. Non-nil means the
     /// confirmation is up; `nil` target means "close the editor".
     @State private var pendingNavigation: PendingNavigation?
@@ -110,12 +112,15 @@ struct ManageSongsView: View {
         switch target {
         case .new:
             model = SongEditorModel(services: services)
+        case .translation(let id):
+            model = SongEditorModel(services: services, translationSourceID: id)
         case .existing(let id):
             model = SongEditorModel(services: services, songID: id)
         }
         model.onSessionExpired = onSessionExpired
         model.onSaved = { saved in
             library.upsert(saved)
+            if saved.songGroupID != nil { Task { await library.load() } }
             // A new draft had no row until this save, so the sidebar had nothing
             // selected. Point at the real row now — without rebuilding the model,
             // which would throw away the editor the user is still typing in.
@@ -238,6 +243,46 @@ struct ManageSongsView: View {
             // @State (dialog flags, the accidental override) rather than carrying the
             // previous song's over.
             .id(target.id)
+            .toolbar {
+                if case .existing(let id) = target {
+                    Menu("Translations") {
+                        Button("Add translation") { requestNavigation(to: .translation(sourceID: id)) }
+                        if let group = editor.songGroupID {
+                            ForEach(library.songs.filter { $0.songGroupID == group && $0.id != id }) { chart in
+                                Button("\(SongLanguages.label(chart.language)) · \(chart.title)") {
+                                    requestNavigation(to: .existing(id: chart.id))
+                                }
+                            }
+                            Divider()
+                            Button("Unlink translation") { Task { await editor.linkTranslation(to: nil) } }
+                        } else {
+                            Button("Link existing chart") {
+                                translationQuery = ""
+                                showsTranslationLink = true
+                            }
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showsTranslationLink) {
+                VStack(alignment: .leading, spacing: GCSpacing.md) {
+                    Text("Link existing chart").gcTextStyle(.body)
+                    TextField("Search titles and artists", text: $translationQuery)
+                    List(library.songs.filter { chart in
+                        chart.id != editor.songID && !translationQuery.trimmed.isEmpty &&
+                        (chart.title.localizedCaseInsensitiveContains(translationQuery.trimmed) ||
+                         chart.artist?.localizedCaseInsensitiveContains(translationQuery.trimmed) == true)
+                    }) { chart in
+                        Button("\(chart.title) · \(SongLanguages.label(chart.language))") {
+                            showsTranslationLink = false
+                            Task { await editor.linkTranslation(to: chart.id) }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) { showsTranslationLink = false }
+                }
+                .padding(GCSpacing.lg)
+                .frame(minWidth: 360, minHeight: 320)
+            }
         } else {
             VStack(spacing: GCSpacing.md) {
                 Text("Select a song to edit")

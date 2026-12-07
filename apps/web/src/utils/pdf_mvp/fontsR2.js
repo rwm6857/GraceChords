@@ -1,3 +1,5 @@
+import { HANGUL_FONTS, addHangulPdfFonts } from '../media/hangulFonts.js'
+
 // Loads Noto TTFs from R2 (under fonts/) and registers them into a jsPDF
 // instance so server-rendered PDFs use the same Noto Sans / Noto Sans Mono
 // the browser build embeds — rather than jsPDF's built-in Helvetica/Courier.
@@ -7,11 +9,7 @@
 // absent, this resolves without registering fonts and the renderer falls back
 // to Helvetica/Courier.
 //
-// Mirrors workers/telegram-bot/src/fontsWorker.js; both the Telegram worker and
-// the /api/export/song Pages Function need this and don't share a bundle.
-// Deduping the worker onto this module is a follow-up (see serverSong.js /
-// pngRaster.js).
-
+// Used by both Pages Functions and the Telegram worker.
 const FONT_PREFIX = 'fonts/'
 
 const MANIFEST = [
@@ -24,6 +22,7 @@ const MANIFEST = [
 ]
 
 let _cachedFontsPromise = null
+let hangulFontsPromise
 
 function bytesToBase64(bytes) {
   // btoa expects a binary string; chunk to avoid blowing the call stack on
@@ -61,11 +60,12 @@ async function loadFonts(env) {
 // Returns a `registerFonts(doc)` callback shaped for pure.js. Falls back to
 // the jsPDF built-in fonts if R2 reads fail.
 export function makeFontRegistrar(env) {
-  return async function registerFonts(doc) {
+  return async function registerFonts(doc, { hangul = false } = {}) {
     try {
       if (!_cachedFontsPromise) _cachedFontsPromise = loadFonts(env)
       const fonts = await _cachedFontsPromise
       for (const { file, family, style, base64 } of fonts) {
+        if (hangul && family === 'NotoSans') continue
         try {
           doc.addFileToVFS(file, base64)
           doc.addFont(file, family, style)
@@ -78,6 +78,24 @@ export function makeFontRegistrar(env) {
       // requests in the same isolate.
       _cachedFontsPromise = null
       console.warn('[fontsR2] R2 font load failed; falling back to Helvetica:', err?.message || err)
+    }
+    if (hangul) {
+      hangulFontsPromise ??= Promise.all(Object.values(HANGUL_FONTS).map(async file => {
+        const url = `https://www.gracechords.com/fonts/${file}`
+        if (env?.ASSETS) {
+          const asset = await env.ASSETS.fetch(new Request(url))
+          if (asset.ok) return bytesToBase64(new Uint8Array(await asset.arrayBuffer()))
+        }
+        try {
+          return await fetchFontBase64(env, file)
+        } catch (error) {
+          if (env?.ASSETS) throw error
+          const asset = await fetch(url)
+          if (!asset.ok) throw error
+          return bytesToBase64(new Uint8Array(await asset.arrayBuffer()))
+        }
+      })).catch(error => { hangulFontsPromise = undefined; throw error })
+      addHangulPdfFonts(doc, ...(await hangulFontsPromise))
     }
   }
 }

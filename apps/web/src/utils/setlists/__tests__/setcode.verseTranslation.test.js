@@ -23,6 +23,15 @@ describe('setcode verse translation support', () => {
   })
 })
 
+it('preserves an old chart code when a new translation has the same hash', () => {
+  const original = { id: 'song_17llloc', legacy_setcode_order: 1 }
+  const translation = { id: 'song_46z7c2' }
+  const code = encodeSet([original], [{ id: original.id, toKey: 'G' }])
+
+  expect(encodeSet([translation], [{ id: translation.id, toKey: 'G' }])).toBe(code)
+  expect(decodeSet([translation, original], code).entries).toEqual([{ id: original.id, toKey: 'G' }])
+})
+
 function encodeLegacyVerse(book, refKey){
   const encodedBook = encodeLegacyString(book)
   const encodedRef = encodeLegacyString(refKey.replace(/,/g, '~'))

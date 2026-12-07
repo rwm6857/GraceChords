@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { fetchSongBySlug, fetchPersonalSongById } from '@gracechords/core'
+import { fetchSongBySlug, fetchPersonalSongById, fetchSongTranslations } from '@gracechords/core'
 import { supabase } from './supabase'
+import { getSongCatalogRevision, markSongCatalogChanged, useSongCatalogRevision } from './songCatalogRevision'
 import { failureDetailKey } from './errors'
 
 // Shape of a single song row as the Viewer needs it: the Library metadata plus
@@ -14,13 +15,16 @@ export type SongDetail = {
   time_signature: string | null
   tempo: number | null
   chordpro_content: string | null
+  language?: string | null
+  song_group_id?: string | null
+  country?: string | null
   /** Snapshotted onto Song Stats play rows. */
   tags?: string[] | null
 }
 
 // fetchSongBySlug's default columns plus tags (for the Song Stats snapshot).
 const SONG_DETAIL_COLUMNS =
-  'id, slug, title, artist, default_key, time_signature, tempo, chordpro_content, tags'
+  'id, slug, title, artist, default_key, time_signature, tempo, chordpro_content, tags, language, song_group_id, country'
 
 // Process-lifetime cache of fetched song bodies, keyed by slug. Lets the
 // performer prefetch the whole set so page turns are instant. Song bodies are
@@ -33,6 +37,11 @@ const SONG_DETAIL_COLUMNS =
 // shape as the cap in src/lib/recents.ts.
 const MAX_CACHED_SONGS = 60
 const songCache = new Map<string, SongDetail | null>()
+
+export function invalidateSongCatalog() {
+  songCache.clear()
+  markSongCatalogChanged()
+}
 
 /** Read through the cache, refreshing recency so the cap evicts the coldest. */
 function readSongCache(slug: string): { hit: true; value: SongDetail | null } | { hit: false } {
@@ -56,10 +65,11 @@ function writeSongCache(slug: string, value: SongDetail | null): void {
 const inFlight = new Map<string, Promise<SongDetail | null>>()
 export function prefetchSong(slug: string | undefined): void {
   if (!slug || songCache.has(slug) || inFlight.has(slug)) return
+  const revision = getSongCatalogRevision()
   const p = fetchSongBySlug(supabase, slug, { columns: SONG_DETAIL_COLUMNS })
     .then((row: unknown) => {
       const detail = (row as SongDetail | null) ?? null
-      writeSongCache(slug, detail)
+      if (revision === getSongCatalogRevision()) writeSongCache(slug, detail)
       return detail
     })
     .catch(() => null)
@@ -71,6 +81,7 @@ export function prefetchSong(slug: string | undefined): void {
 // prefetched (or previously viewed) song renders instantly. A missing row
 // resolves to song === null with no error — the screen treats that as not found.
 export function useSong(slug: string | undefined) {
+  const revision = useSongCatalogRevision()
   const cached = slug ? readSongCache(slug) : { hit: false as const }
   const [song, setSong] = useState<SongDetail | null>(cached.hit ? cached.value : null)
   const [loading, setLoading] = useState(!cached.hit)
@@ -94,7 +105,7 @@ export function useSong(slug: string | undefined) {
     fetchSongBySlug(supabase, slug, { columns: SONG_DETAIL_COLUMNS })
       .then((row: unknown) => {
         const detail = (row as SongDetail | null) ?? null
-        writeSongCache(slug, detail)
+        if (revision === getSongCatalogRevision()) writeSongCache(slug, detail)
         if (alive) {
           setSong(detail)
           setError(null)
@@ -112,7 +123,7 @@ export function useSong(slug: string | undefined) {
     return () => {
       alive = false
     }
-  }, [slug])
+  }, [slug, revision])
 
   return { song, loading, error }
 }
@@ -151,4 +162,22 @@ export function usePersonalSong(id: string | undefined) {
   }, [id])
 
   return { song, loading, error }
+}
+
+type SongTranslation = Pick<SongDetail, 'id' | 'slug' | 'title' | 'language'>
+
+export function useSongTranslations(groupId: string | null | undefined) {
+  const revision = useSongCatalogRevision()
+  const [result, setResult] = useState<{ groupId: string; charts: SongTranslation[] } | null>(null)
+  useEffect(() => {
+    if (!groupId) return
+    let active = true
+    fetchSongTranslations(supabase, groupId).then(charts => {
+      if (active) setResult({ groupId, charts: charts as SongTranslation[] })
+    }).catch(() => {
+      if (active) setResult({ groupId, charts: [] })
+    })
+    return () => { active = false }
+  }, [groupId, revision])
+  return result?.groupId === groupId ? result?.charts ?? [] : []
 }

@@ -35,7 +35,7 @@ private struct SignedInGate: View {
     init(services: AppServices) {
         self.services = services
         _auth = StateObject(wrappedValue: AuthController(client: services.client))
-        _library = StateObject(wrappedValue: LibraryViewModel(repository: services.songs))
+        _library = StateObject(wrappedValue: LibraryViewModel(repository: services.songs, bridge: services.bridge))
     }
 
     var body: some View {

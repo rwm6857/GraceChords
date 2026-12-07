@@ -1,3 +1,4 @@
+import { LANGUAGE_OPTIONS, getLanguageChipLabel } from '@gracechords/core'
 import React, { useRef, useState } from 'react'
 import { CHROMATIC_KEYS } from '../../utils/chordpro/diatonicChords'
 import { useRole } from '../../hooks/useRole'
@@ -11,7 +12,6 @@ const PPTX_WORKER_URL = import.meta.env.VITE_PPTX_WORKER_URL || ''
 
 const TIME_SIGNATURES = ['4/4', '3/4', '2/4', '6/8']
 
-const LANGUAGE_OPTIONS = ['', 'English', 'Turkish', 'Spanish', 'Arabic', 'Korean', 'Other']
 
 // Normalize YouTube input to a bare video ID
 function normalizeYoutubeInput(raw) {

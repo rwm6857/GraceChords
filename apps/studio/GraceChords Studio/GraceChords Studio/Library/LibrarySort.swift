@@ -118,14 +118,19 @@ enum LibrarySort {
         }
     }
 
-    /// First letter A–Z, or "#" for anything else (digits, punctuation, other
-    /// scripts) — so "10,000 Reasons" and "‘Tis So Sweet" both bucket under "#".
+    /// Group Korean syllables by their leading consonant and fold Latin accents.
     static func bucketLetter(_ value: String?) -> String {
-        let first = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            .prefix(1).uppercased()
-        guard let scalar = first.unicodeScalars.first,
-              scalar >= "A", scalar <= "Z" else { return "#" }
-        return first
+        let text = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            .precomposedStringWithCanonicalMapping
+        guard let first = text.first, let scalar = first.unicodeScalars.first else { return "#" }
+        let hangul = Int(scalar.value) - 0xAC00
+        if (0..<11172).contains(hangul) {
+            let initials = Array("ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ")
+            return String(initials[hangul / 588])
+        }
+        let folded = String(first).decomposedStringWithCanonicalMapping.uppercased()
+        guard let latin = folded.unicodeScalars.first, latin >= "A", latin <= "Z" else { return "#" }
+        return String(latin)
     }
 
     static func byTitle(_ lhs: SongListItem, _ rhs: SongListItem) -> Bool {

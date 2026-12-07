@@ -1,0 +1,23 @@
+{
+  "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
+  "allLanguages": "Todos los idiomas",
+  "libraryLanguage": "Idioma de la biblioteca",
+  "preferredLanguage": "Idioma preferido de las canciones",
+  "followApp": "Usar el idioma de la aplicación",
+  "chartLanguage": "Idioma de la partitura",
+  "languages": "{{count}} idiomas",
+  "lyricsLanguage": "Idioma de la letra",
+  "followLeader": "Seguir al líder",
+  "addTranslation": "Añadir traducción",
+  "translationOf": "Traducción de {{title}}",
+  "linkExisting": "Vincular partitura existente",
+  "unlink": "Desvincular traducción",
+  "translations": "Traducciones",
+  "chooseLanguage": "Elige un idioma",
+  "changeLanguage": "Cambiar idioma",
+  "duplicateTitle": "Mismo título que la canción original",
+  "possibleDuplicate": "Posible canción duplicada",
+  "continue": "Continuar",
+  "saveDraft": "Guardar borrador",
+  "publish": "Publicar"
+}

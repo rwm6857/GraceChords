@@ -126,7 +126,9 @@ struct SongEditorView: View {
                             if let url = match.reviewURL {
                                 Link(match.title, destination: url)
                             }
-                            Text([match.artist, match.status == .draft ? "Draft" : nil, match.reason]
+                            let reason = match.slug == model.translationSourceSlug && match.titleMatch && match.lyricsSimilarity == 0
+                                ? "Same title as translation source" : match.reason
+                            Text([match.artist, match.status == .draft ? "Draft" : nil, reason]
                                 .compactMap { $0 }.joined(separator: " · "))
                                 .gcTextStyle(.rowSubtitle)
                                 .foregroundStyle(GCColor.sec)
@@ -404,9 +406,12 @@ struct SongEditorView: View {
                 }
                 .gridCellColumns(3)
                 field("Language") {
+                    if let title = model.translationSourceTitle {
+                        Text("Translation of \(title)").foregroundStyle(GCColor.sec)
+                    }
                     Picker("", selection: $model.form.language) {
                         Text("None").tag("")
-                        ForEach(SongForm.languages, id: \.self) { Text($0).tag($0) }
+                        ForEach(SongForm.languages, id: \.self) { Text(SongLanguages.label($0)).tag($0) }
                     }
                     .labelsHidden()
                 }

@@ -55,11 +55,13 @@ export function notifyFormSheetRouteClosed() {
  * (swipe/scrim) so the owner can sync its `visible` state; owner-initiated
  * closes (`visible` → false) dismiss the route without firing it.
  */
-export function useFormSheet(visible: boolean, render: () => ReactNode, onDismissed: () => void) {
+export function useFormSheet(visible: boolean, render: () => ReactNode, onDismissed: () => void, afterClose?: () => void) {
   const renderRef = useRef(render)
   renderRef.current = render
   const dismissedRef = useRef(onDismissed)
   dismissedRef.current = onDismissed
+  const afterCloseRef = useRef(afterClose)
+  afterCloseRef.current = afterClose
   const openRef = useRef(false)
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export function useFormSheet(visible: boolean, render: () => ReactNode, onDismis
             openRef.current = false
             dismissedRef.current()
           }
+          afterCloseRef.current?.()
         },
       }
       emit()

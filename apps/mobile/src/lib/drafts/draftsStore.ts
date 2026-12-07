@@ -18,8 +18,13 @@ export type SongDraft = {
   personalSongId?: string | null
   /** Published song this draft was forked from (fork model). */
   sourceSongId?: string | null
+  translationSourceSongId?: string | null
+  translationSourceTitle?: string | null
+  translationSourceSlug?: string | null
   /** Published song id once this draft has been published. */
   publishedSongId?: string | null
+  publishedSongSlug?: string | null
+  songGroupId?: string | null
   form: SongForm
   status: DraftStatus
   updatedAt: string

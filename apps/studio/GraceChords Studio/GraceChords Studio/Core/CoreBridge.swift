@@ -86,6 +86,7 @@ final class CoreBridge {
     private let chordVariantsFunction: JSValue
     private let chordTokenFunction: JSValue
     private let pdfDraftFunction: JSValue
+    private let catalogChartIDsFunction: JSValue
     private let songDuplicatesFunction: JSValue
     private let sink: ExceptionSink
 
@@ -146,6 +147,7 @@ final class CoreBridge {
         self.chordVariantsFunction = try Self.requireFunction(named: "chordVariantsJSON", on: namespace)
         self.chordTokenFunction = try Self.requireFunction(named: "chordToken", on: namespace)
         self.pdfDraftFunction = try Self.requireFunction(named: "pdfDraftJSON", on: namespace)
+        self.catalogChartIDsFunction = try Self.requireFunction(named: "catalogChartIDsJSON", on: namespace)
         self.songDuplicatesFunction = try Self.requireFunction(named: "songDuplicatesJSON", on: namespace)
         self.sink = sink
     }
@@ -355,6 +357,14 @@ final class CoreBridge {
         let arguments = try jsValues([.string(json)])
         let result = try callReturningString(pdfDraftFunction, named: "pdfDraftJSON", arguments: arguments)
         return try decodeJSON(SongDraft.self, from: result, describedAs: "the imported song")
+    }
+
+    func catalogChartIDs(_ rows: [SongListItem], preferred: String, language: String, ranks: [String: Int]) throws -> [String] {
+        let rowJSON = String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
+        let rankJSON = String(decoding: try JSONEncoder().encode(ranks), as: UTF8.self)
+        let arguments = try jsValues([.string(rowJSON), .string(preferred), .string(language), .string(rankJSON)])
+        let result = try callReturningString(catalogChartIDsFunction, named: "catalogChartIDsJSON", arguments: arguments)
+        return try decodeJSON([String].self, from: result, describedAs: "catalog chart IDs")
     }
 
     func songDuplicates(for form: SongForm, among candidates: [SongDuplicateCandidate]) throws -> [SongDuplicateMatch] {

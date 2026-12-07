@@ -1,5 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
+import { refreshSongCatalog } from '../../hooks/useSongs'
+import { TranslationSourcePicker } from './SongTranslationControls'
+import SongDuplicateDialog from './SongDuplicateDialog'
+import useSongDuplicateCheck from './useSongDuplicateCheck'
 import { reviewSongSuggestion } from '@gracechords/core'
 import { useRole } from '../../hooks/useRole'
 import { showToast } from '../../utils/app/toast'
@@ -127,6 +131,8 @@ function RejectionForm({ onSubmit, onCancel }) {
 }
 
 function SuggestionCard({ suggestion, currentSong, onApproved, onRejected, onTouchUp, canDirectDelete }) {
+  const [translationSourceId, setTranslationSourceId] = useState(suggestion.payload?.translationSourceId || '')
+  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(suggestion.payload, suggestion.id)
   const [rejecting, setRejecting] = useState(false)
   const [loading, setLoading] = useState(false)
 
@@ -138,13 +144,14 @@ function SuggestionCard({ suggestion, currentSong, onApproved, onRejected, onTou
     if (loading) return
     setLoading(true)
     try {
-      await reviewSongSuggestion(supabase, suggestion.id, 'approve')
+      if (suggestion.type === 'addition' && !await confirmNewSong()) return
+      const result = await reviewSongSuggestion(supabase, suggestion.id, 'approve', null, translationSourceId || null)
+      void refreshSongCatalog(result?.song_id)
       showToast('Suggestion approved.')
       onApproved(suggestion.id)
     } catch (err) {
       showToast(`Error applying suggestion: ${err.message}`)
-    }
-    setLoading(false)
+    } finally { setLoading(false) }
   }
 
   async function handleReject(reason) {
@@ -198,6 +205,10 @@ function SuggestionCard({ suggestion, currentSong, onApproved, onRejected, onTou
         />
       </div>
 
+      {duplicateWarning && <SongDuplicateDialog {...duplicateWarning} />}
+      {suggestion.type === 'addition' && (
+        <TranslationSourcePicker value={translationSourceId} onChange={setTranslationSourceId} />
+      )}
       <div className="gc-suggestion-card__actions">
         {(!isDeletion || canDirectDelete) && (
           <button
@@ -209,14 +220,14 @@ function SuggestionCard({ suggestion, currentSong, onApproved, onRejected, onTou
             Approve
           </button>
         )}
-        <button
+        {onTouchUp && <button
           type="button"
           className="gc-btn gc-btn--secondary gc-btn--sm"
           onClick={() => onTouchUp(suggestion)}
           disabled={loading}
         >
           Touch Up
-        </button>
+        </button>}
         <button
           type="button"
           className="gc-btn gc-btn--destructive gc-btn--sm"
@@ -244,16 +255,14 @@ export default function SuggestionReviewPanel({ songId, currentSong, onApproved,
   const [error, setError] = useState(null)
 
   const fetchSuggestions = useCallback(async () => {
-    if (!songId || !isAtLeast('editor')) return
+    if (!isAtLeast('editor')) return
     setLoading(true)
     setError(null)
 
-    const { data, error: fetchError } = await supabase
-      .from('song_suggestions')
-      .select('*, users!suggested_by(display_name)')
-      .eq('song_id', songId)
+    let query = supabase.from('song_suggestions').select('*, users!suggested_by(display_name)')
       .eq('status', 'pending')
-      .order('created_at', { ascending: true })
+    query = songId ? query.eq('song_id', songId) : query.is('song_id', null).eq('type', 'addition')
+    const { data, error: fetchError } = await query.order('created_at', { ascending: true })
 
     if (fetchError) {
       setError(fetchError.message)

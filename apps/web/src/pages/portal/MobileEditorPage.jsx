@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
+import SongTranslationControls from '../../components/editor/SongTranslationControls'
+import { normalizeLanguageCode, translationSongForm, saveSongTranslation } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { submitSongSuggestion, canDirectWrite, deriveUniqueSlug } from '@gracechords/core'
 import { useAuth } from '../../hooks/useAuth'
+import { refreshSongCatalog } from '../../hooks/useSongs'
 import { useRole } from '../../hooks/useRole'
 import { showToast } from '../../utils/app/toast'
 import { ChevronLeftIcon } from '../../components/Icons'
@@ -41,6 +45,7 @@ const TAB_OPTIONS = [
 
 export default function MobileEditorPage() {
   const { slug: slugParam } = useParams()
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { session } = useAuth()
   const { role, isAtLeast } = useRole()
@@ -48,6 +53,11 @@ export default function MobileEditorPage() {
   // Open to Lyrics when editing existing, Info for new
   const isNewSong = !slugParam || slugParam === '_new_'
   const [tab, setTab] = useState(isNewSong ? 'info' : 'lyrics')
+  const { t: tLanguage } = useTranslation('songLanguages')
+  const translationSlug = searchParams.get('translationOf')
+  const [translationSource, setTranslationSource] = useState(null)
+  const [translationLoading, setTranslationLoading] = useState(false)
+
   const [song, setSong] = useState(null)
   const [formValues, setFormValues] = useState(BLANK_FORM)
   const [savedFormValues, setSavedFormValues] = useState(BLANK_FORM)
@@ -57,7 +67,7 @@ export default function MobileEditorPage() {
   const [notFound, setNotFound] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [backSheet, setBackSheet] = useState(false)
-  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, slugParam)
+  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, slugParam, translationSource?.slug)
 
   // ---- Load song ----
   useEffect(() => {
@@ -70,6 +80,26 @@ export default function MobileEditorPage() {
       setIsDirty(false)
       setSubmitted(false)
       setTab('info')
+      setTranslationSource(null)
+      if (translationSlug && canDirectWrite(role)) {
+        let active = true
+        setTranslationLoading(true)
+        supabase.from('songs').select('id, slug, title, artist, default_key, tempo, time_signature, country, tags')
+          .eq('slug', translationSlug).eq('is_deleted', false).single()
+          .then(({ data, error }) => {
+            if (!active) return
+            if (error) showToast(error.message)
+            else {
+              const form = { ...BLANK_FORM, ...translationSongForm(data) }
+              setTranslationSource(data)
+              setFormValues(form)
+              setSavedFormValues(form)
+            }
+            setTranslationLoading(false)
+          })
+        return () => { active = false }
+      }
+      setTranslationLoading(false)
       return
     }
 
@@ -94,7 +124,7 @@ export default function MobileEditorPage() {
         time_signature: data.time_signature || '',
         country: data.country || '',
         youtube_id: data.youtube_id || '',
-        language: data.language || '',
+        language: data.language ? normalizeLanguageCode(data.language) : '',
         pptx_url: data.pptx_url || '',
         tags: data.tags || [],
         chordpro_content: data.chordpro_content || '',
@@ -110,7 +140,7 @@ export default function MobileEditorPage() {
 
     load()
     return () => { cancelled = true }
-  }, [slugParam, isNewSong])
+  }, [slugParam, isNewSong, translationSlug, role])
 
   const handleFormChange = useCallback((newValues) => {
     setFormValues(newValues)
@@ -140,7 +170,11 @@ export default function MobileEditorPage() {
   }
 
   // ---- Save — returns true on success ----
-  async function handleSave({ exitAfterSave = false } = {}) {
+  async function handleSave({ exitAfterSave = false, publication = null } = {}) {
+    if (isNewSong && translationSlug && (!translationSource || translationLoading || !formValues.language)) {
+      showToast(tLanguage('chooseLanguage'))
+      return false
+    }
     if (saving || (!isNewSong && !song)) return false
     setSubmitted(true)
     const errors = {}
@@ -176,7 +210,7 @@ export default function MobileEditorPage() {
 
       } else {
         if (isNew && !await confirmNewSong()) return false
-        const slug = await deriveUniqueSlug(supabase, payload.title, { currentId: song?.id })
+        const slug = song?.slug || await deriveUniqueSlug(supabase, payload.title)
         const upsertPayload = {
           title: payload.title,
           artist: payload.artist || null,
@@ -195,15 +229,21 @@ export default function MobileEditorPage() {
           is_deleted: false,
           updated_at: new Date().toISOString(),
         }
+        if (publication && !isNew) upsertPayload.status = publication
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
         const songs = supabase.from('songs')
         const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
-        const { data: savedSong, error } = await write.select().single()
+        const { data: savedSong, error } = translationSource && isNew
+          ? { data: await saveSongTranslation(supabase, {
+              sourceId: translationSource.id, chart: { ...upsertPayload, status: publication || 'published' },
+            }), error: null }
+          : await write.select().single()
 
         if (error) { showToast(`Error saving: ${error.message}`); return false }
 
         await writeAuditLog('direct_save', savedSong.id, savedSong.slug, savedSong.title, upsertPayload, null)
+        void refreshSongCatalog(savedSong.id)
         showToast('Song saved')
         setIsDirty(false)
         setSong(savedSong)
@@ -241,7 +281,7 @@ export default function MobileEditorPage() {
     navigate('/portal/editor')
   }
 
-  const saveLabel = saving ? 'Saving…' : (canDirectWrite(role) ? 'Save' : 'Submit')
+  const saveLabel = saving ? 'Saving…' : (canDirectWrite(role) ? (song?.status === 'draft' || translationSource ? tLanguage('publish') : 'Save') : 'Submit')
   const headerTitle = formValues.title
     ? `${formValues.title}${formValues.default_key ? ` (${formValues.default_key})` : ''}`
     : (slugParam ? 'Loading…' : 'New Song')
@@ -264,6 +304,9 @@ export default function MobileEditorPage() {
       </Helmet>
 
       {duplicateWarning && <SongDuplicateDialog {...duplicateWarning} />}
+      {isNewSong && translationSlug && canDirectWrite(role) && (
+        <p className="meta">{tLanguage('translationOf', { title: translationSource?.title || translationSlug })}</p>
+      )}
 
       {/* Header */}
       <div className="gc-me-header">
@@ -271,10 +314,17 @@ export default function MobileEditorPage() {
           <ChevronLeftIcon size={20} />
         </button>
         <span className="gc-me-header__title">{headerTitle}</span>
+        {canDirectWrite(role) && (translationSource || song?.status === 'draft') && (
+          <button type="button" className="gc-btn gc-btn--secondary gc-btn--sm" disabled={saving}
+            onClick={() => handleSave({ publication: 'draft' })}>
+            {tLanguage('saveDraft')}
+          </button>
+        )}
+
         <button
           type="button"
           className={`gc-btn gc-btn--primary gc-btn--sm${hasErrors ? ' gc-btn--soft-disabled' : ''}`}
-          onClick={() => handleSave()}
+          onClick={() => handleSave({ publication: song?.status === 'draft' ? 'published' : null })}
           disabled={saving}
         >
           {saveLabel}
@@ -308,10 +358,13 @@ export default function MobileEditorPage() {
           />
         )}
         {tab === 'details' && (
+          <>
+            {song && canDirectWrite(role) && <SongTranslationControls song={song} onChange={setSong} />}
           <MobileDetailsTab
             values={formValues}
             onChange={handleFormChange}
           />
+          </>
         )}
       </div>
 

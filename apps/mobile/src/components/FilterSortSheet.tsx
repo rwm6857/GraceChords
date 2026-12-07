@@ -74,6 +74,7 @@ function FilterSortContent({
         style={{ flexGrow: 0, maxHeight: Math.round(height * 0.6) }}
         contentContainerStyle={{ padding: t.spacing.lg }}
       >
+
         {/* Sort by */}
         <Text
           style={{

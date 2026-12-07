@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { fetchSongList, normalizeLanguageCode } from '@gracechords/core'
 import { supabase } from '../lib/supabase'
 import { pptxKeyStem } from '../utils/songs/pptxKey'
 
@@ -25,6 +26,7 @@ const STALE_MS = 5 * 60 * 1000  // revalidate after 5 minutes
 let _cache = null
 let _promise = null
 let _cacheTime = 0
+let _catalogRevision = 0
 const _listeners = new Set()
 
 // Lyrics, kept apart from the list so a stale-while-revalidate refetch of the
@@ -36,27 +38,23 @@ const BULK_CONTENT_THRESHOLD = 40
 
 async function fetchSongs() {
   if (_promise) return _promise
-  _promise = supabase
-    .from('songs')
-    .select(
-      'id, slug, title, artist, default_key, tempo, time_signature, tags, ' +
-      'country, youtube_id, source_filename, star_count, ' +
-      'song_group_id, is_deleted, has_stems, stem_slug, gracetracks_url'
-    )
-    .eq('is_deleted', false)
-    .order('title')
-    .then(({ data, error }) => {
-      if (error) {
-        console.error('[useSongs] Failed to load songs from Supabase:', error)
-        _promise = null // allow retry
-        return _cache || []
-      }
-      const normalised = (data || []).map(normaliseSong)
-      _cache = normalised
-      _cacheTime = Date.now()
-      _listeners.forEach(fn => fn(normalised))
-      return normalised
-    })
+  const revision = _catalogRevision
+  _promise = fetchSongList(supabase, {
+    columns: 'id, slug, title, artist, default_key, tempo, time_signature, tags, ' +
+      'country, language, youtube_id, source_filename, star_count, ' +
+      'song_group_id, legacy_setcode_order, is_deleted, has_stems, stem_slug, gracetracks_url',
+    publishedOnly: true,
+  }).then(rows => {
+    if (revision !== _catalogRevision) return _cache || []
+    _cache = rows.map(normaliseSong)
+    _cacheTime = Date.now()
+    _listeners.forEach(fn => fn(_cache))
+    return _cache
+  }).catch(error => {
+    console.error('[useSongs] Failed to load songs from Supabase:', error)
+    if (revision === _catalogRevision) _promise = null
+    return _cache || []
+  })
   return _promise
 }
 
@@ -77,11 +75,11 @@ function normaliseSong(song) {
 
     // URL / catalog identity (slug-based, backward compatible)
     id: song.slug,
-    songId: song.slug,
+    songId: song.song_group_id || song.id,
 
     // Metadata
     title: song.title,
-    language: 'en',  // language will be added when multi-lingual support is wired
+    language: normalizeLanguageCode(song.language),
     originalKey: song.default_key || '',
     // Setlist rows show these in their own columns and core's summarizeSet
     // derives the set's BPM range from them.
@@ -109,8 +107,8 @@ function normaliseSong(song) {
     // Stats
     star_count: song.star_count || 0,
 
-    // Translation grouping (not yet wired)
     song_group_id: song.song_group_id || null,
+    legacy_setcode_order: song.legacy_setcode_order ?? null,
 
     incomplete: false,
 
@@ -220,6 +218,14 @@ export function useSongContent(songs) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return list.every(hasSongContent)
+}
+
+export function refreshSongCatalog(songId) {
+  _catalogRevision += 1
+  _cacheTime = 0
+  _promise = null
+  if (songId) _content.delete(songId)
+  return fetchSongs()
 }
 
 /**

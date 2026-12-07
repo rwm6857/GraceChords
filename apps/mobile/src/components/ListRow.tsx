@@ -36,6 +36,7 @@ export type ListRowProps = {
   /** Drop the bottom hairline — use on the last row inside a grouped Card. */
   isLast?: boolean
   accessibilityLabel?: string
+  selected?: boolean
   onPress?: () => void
 }
 
@@ -51,6 +52,7 @@ export default function ListRow({
   chevron,
   isLast,
   accessibilityLabel,
+  selected,
   onPress,
 }: ListRowProps) {
   const t = useTheme()
@@ -59,6 +61,7 @@ export default function ListRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -81,7 +84,7 @@ export default function ListRow({
               fontWeight: t.typography.rowTitle.fontWeight,
               letterSpacing: t.typography.rowTitle.letterSpacing,
               lineHeight: LINE_HEIGHTS.rowTitle,
-              color: t.colors.ink,
+              color: selected ? t.colors.textAccent : t.colors.ink,
             }}
           >
             {title}

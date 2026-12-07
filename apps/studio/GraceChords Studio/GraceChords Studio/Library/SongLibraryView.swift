@@ -91,6 +91,18 @@ struct SongLibraryView: View {
                 }
             }
 
+            if model.songLanguages.count > 1 {
+                Picker("Library language", selection: Binding(
+                    get: { model.songLanguages.contains(model.preferredSongLanguage) ? model.preferredSongLanguage : "" },
+                    set: { model.preferredSongLanguage = $0 }
+                )) {
+                    Text("Follow system language").tag("")
+                    ForEach(model.songLanguages, id: \.self) { code in
+                        Text(SongLanguages.label(code)).tag(code)
+                    }
+                }
+            }
+
             // Result count, as on mobile. Shown only once a search or filter is
             // narrowing something, so an untouched catalog does not narrate its size.
             if model.isSearching || model.isFilterActive {
@@ -161,7 +173,7 @@ struct SongLibraryView: View {
     private func rows(for songs: [SongListItem]) -> some View {
         if columns == 1 {
             ForEach(songs) { song in
-                SongRow(song: song).tag(song.slug)
+                SongRow(song: song, languageCount: model.languageCount(for: song)).tag(song.slug)
             }
         } else {
             ForEach(Array(chunked(songs).enumerated()), id: \.offset) { _, chunk in
@@ -188,7 +200,7 @@ struct SongLibraryView: View {
         return Button {
             model.selectedSlug = song.slug
         } label: {
-            SongRow(song: song)
+            SongRow(song: song, languageCount: model.languageCount(for: song))
                 .padding(.horizontal, GCSpacing.sm)
                 .padding(.vertical, GCSpacing.xs)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -232,6 +244,7 @@ struct SongLibraryView: View {
 /// field's recessed surface) instead.
 private struct SongRow: View {
     let song: SongListItem
+    let languageCount: Int
 
     var body: some View {
         HStack(alignment: .center, spacing: GCSpacing.sm) {
@@ -258,8 +271,9 @@ private struct SongRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let artist = song.artist, !artist.isEmpty {
-                    Text(artist)
+                let subtitle = [song.artist, SongLanguages.label(song.language), languageCount > 1 ? "\(languageCount) languages" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                if !subtitle.isEmpty {
+                    Text(subtitle)
                         .gcTextStyle(.rowSubtitle)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

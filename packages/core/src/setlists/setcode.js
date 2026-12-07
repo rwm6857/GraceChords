@@ -45,7 +45,12 @@ function buildMaps(items){
   const idToCode = new Map()
   const codeToId = new Map()
   const MOD = Math.pow(36, 4)
-  for(const it of items){
+  const ordered = items.some(item => Number.isInteger(item.legacy_setcode_order))
+    ? items.slice().sort((a, b) => (
+        (a.legacy_setcode_order ?? Infinity) - (b.legacy_setcode_order ?? Infinity)
+      ))
+    : items
+  for(const it of ordered){
     const id = String(it.id)
     let n = fnv1a32(id) % MOD
     // ensure 4-char base36, resolve collisions deterministically by linear probing

@@ -10,13 +10,16 @@ beforeEach(() => {
 
 /**
  * Build a supabase stub matching the query chain useSongs issues:
- *   supabase.from('songs').select(...).eq('is_deleted', false).order('title')
- * .order() resolves to { data, error }.
+ * Catalog pages resolve from range() after applying the publication filter.
  */
 function mockSupabase(result) {
-  const order = vi.fn().mockReturnValue(Promise.resolve(result))
-  const eq = vi.fn().mockReturnValue({ order })
-  const select = vi.fn().mockReturnValue({ eq })
+  const query = {
+    eq: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockResolvedValue(result),
+  }
+  const { eq, order } = query
+  const select = vi.fn().mockReturnValue(query)
   const from = vi.fn().mockReturnValue({ select })
   return { client: { from }, spies: { from, select, eq, order } }
 }
@@ -29,6 +32,7 @@ const fullRow = {
   default_key: 'Am',
   tags: ['worship'],
   country: 'US',
+  language: 'Turkish',
   youtube_id: 'abc123',
   source_filename: 'abba_song',
   chordpro_content: 'title: Abba\n[Am]Father',
@@ -55,7 +59,8 @@ describe('useSongs', () => {
     expect(result.current.songs[0]).toMatchObject({
       dbId: 'uuid-1',          // UUID kept for FK relationships (starring)
       id: 'abba',              // slug becomes the routing id
-      songId: 'abba',
+      songId: 'group-1',
+      language: 'tr',
       title: 'Abba',
       originalKey: 'Am',       // default_key → originalKey
       authors: ['Alice', 'Bob'], // artist string split into an array
@@ -132,10 +137,10 @@ describe('useSongs', () => {
 
   it('leaves lyrics out of the list query and loads them on demand', async () => {
     const { chordpro_content, ...listRow } = fullRow
-    const order = vi.fn().mockResolvedValue({ data: [listRow], error: null })
+    const listQuery = mockSupabase({ data: [listRow], error: null }).client.from().select()
     const inFn = vi.fn().mockResolvedValue({ data: [{ id: 'uuid-1', chordpro_content }], error: null })
     const select = vi.fn((cols) => (
-      cols.includes('chordpro_content') ? { in: inFn } : { eq: () => ({ order }) }
+      cols.includes('chordpro_content') ? { in: inFn } : listQuery
     ))
     vi.doMock('../../lib/supabase', () => ({ supabase: { from: () => ({ select }) } }))
     const { useSongs, ensureSongContent, songContent, hasSongContent } = await import('../useSongs')

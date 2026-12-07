@@ -9,11 +9,17 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import * as Crypto from 'expo-crypto'
+import { useTranslation } from 'react-i18next'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   CHROMATIC_KEYS,
   TIME_SIGNATURES,
   LANGUAGE_OPTIONS,
+  getLanguageChipLabel,
+  fetchSongDuplicates,
+  fetchSongList,
+  translationSongForm,
   SECTION_PRESETS,
   getDiatonicChords,
   insertAtCursor,
@@ -22,12 +28,16 @@ import {
   parseChordProOrLegacy,
   type SongDoc,
 } from '@gracechords/core'
+import OptionSheet from '../components/OptionSheet'
+import { upsertDraft } from '../lib/drafts/draftsStore'
+import { useSong, useSongTranslations } from '../lib/useSong'
 import Screen from '../components/Screen'
 import Button from '../components/Button'
 import SymbolIcon from '../components/SymbolIcon'
 import ChordChart from '../components/ChordChart'
 import { useTheme } from '../theme/ThemeProvider'
 import { useSongDraft } from '../lib/useSongDraft'
+import { supabase } from '../lib/supabase'
 import { useUserRole } from '../lib/useUserRole'
 
 // Mobile song editor at parity with the web editor: metadata fields + a ChordPro
@@ -37,11 +47,59 @@ import { useUserRole } from '../lib/useUserRole'
 export default function SongEditorScreen() {
   const t = useTheme()
   const router = useRouter()
+  const { t: tx } = useTranslation(['songLanguages', 'common'])
   const { draftId } = useLocalSearchParams<{ draftId: string }>()
   const { role } = useUserRole()
   const draft = useSongDraft(draftId as string, role)
   const { form, setField, errors, hasErrors, busy, canPublish } = draft
 
+  const { song: catalogChart } = useSong(draft.publishedSongSlug ?? undefined)
+  const relatedCharts = useSongTranslations(draft.songGroupId)
+  const [linkChoices, setLinkChoices] = useState<{ value: string; label: string; subtitle?: string }[]>([])
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const manageTranslations = canPublish && Boolean(draft.publishedSongId && draft.publishedSongSlug)
+
+  function addTranslation() {
+    if (!catalogChart || !manageTranslations) return
+    const id = Crypto.randomUUID()
+    upsertDraft({
+      id, form: translationSongForm(catalogChart), status: 'draft', updatedAt: '',
+      translationSourceSongId: catalogChart.id, translationSourceTitle: catalogChart.title,
+      translationSourceSlug: catalogChart.slug,
+    })
+    router.push({ pathname: '/editor/[draftId]', params: { draftId: id } })
+  }
+
+  async function chooseTranslationSource() {
+    setLinkBusy(true)
+    try {
+      const rows = await fetchSongList(supabase, { columns: 'id,title,artist,language', publishedOnly: true })
+      setLinkChoices(rows.filter(chart => chart.id !== draft.publishedSongId).map(chart => ({
+        value: chart.id, label: chart.title,
+        subtitle: [chart.artist, getLanguageChipLabel(chart.language)].filter(Boolean).join(' · '),
+      })))
+      setLinkPickerOpen(true)
+    } catch (error) {
+      showLinkError(error)
+    } finally {
+      setLinkBusy(false)
+    }
+  }
+
+  function showLinkError(error: unknown) {
+    Alert.alert(tx('translations'), error && typeof error === 'object' && 'message' in error
+      ? String(error.message) : String(error))
+  }
+
+  async function linkTranslation(id: string | null) {
+    setLinkBusy(true)
+    try { await draft.linkTranslation(id) }
+    catch (error) { showLinkError(error) }
+    finally { setLinkBusy(false) }
+  }
+
+  const [checking, setChecking] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const [tagInput, setTagInput] = useState('')
   const [selection, setSelection] = useState({ start: 0, end: 0 })
@@ -97,13 +155,51 @@ export default function SongEditorScreen() {
     }
   }
 
-  const primaryLabel = canPublish ? 'Publish' : 'Submit for review'
+  async function confirmAndPublish() {
+    if (checking || busy) return
+    setChecking(true)
+    try {
+      if (!draft.publishedSongSlug || form.title !== catalogChart?.title || form.chordpro_content !== catalogChart?.chordpro_content) {
+        const matches = (await fetchSongDuplicates(supabase, form)).filter(match => match.slug !== draft.publishedSongSlug)
+        if (matches.length) {
+          const message = matches.slice(0, 6).map(match => (
+            match.slug === draft.translationSourceSlug && match.titleMatch && !match.lyricsSimilarity
+              ? `${match.title} · ${tx('duplicateTitle')}`
+              : match.title
+          )).join('\n')
+          const confirmed = await new Promise<boolean>(resolve => {
+            Alert.alert(tx('possibleDuplicate'), message, [
+              { text: tx('common:cancel'), style: 'cancel', onPress: () => resolve(false) },
+              { text: tx('continue'), onPress: () => resolve(true) },
+            ], { cancelable: true, onDismiss: () => resolve(false) })
+          })
+          if (!confirmed) return
+        }
+      }
+      await run(draft.publish, 'Song published.')
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : String(err))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const primaryLabel = canPublish ? (draft.publishedSongId ? tx('common:save') : 'Publish') : 'Submit for review'
   const primaryAction = canPublish
-    ? () => run(draft.publish, 'Song published.')
+    ? confirmAndPublish
     : () => run(draft.submitForReview, 'Submitted for review.')
 
   return (
     <Screen edges={['top', 'left', 'right', 'bottom']}>
+      <OptionSheet
+        visible={linkPickerOpen}
+        title={tx('linkExisting')}
+        searchPlaceholder={tx('linkExisting')}
+        options={linkChoices}
+        value=""
+        onSelect={value => { void linkTranslation(value) }}
+        onClose={() => setLinkPickerOpen(false)}
+      />
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
@@ -132,6 +228,12 @@ export default function SongEditorScreen() {
           </Text>
         </Pressable>
       </View>
+
+      {draft.translationSourceTitle ? (
+        <Text style={{ color: t.colors.sec, paddingHorizontal: t.spacing.lg }}>
+          {tx('translationOf', { title: draft.translationSourceTitle })}
+        </Text>
+      ) : null}
 
       {mode === 'preview' ? (
         <ScrollView contentContainerStyle={{ padding: t.spacing.lg }}>
@@ -220,10 +322,31 @@ export default function SongEditorScreen() {
             <Field label="Language">
               <ChipRow
                 options={LANGUAGE_OPTIONS.filter(Boolean)}
+                format={getLanguageChipLabel}
                 selected={form.language}
                 onSelect={(v) => setField('language', form.language === v ? '' : v)}
               />
             </Field>
+
+            {manageTranslations ? (
+              <Field label={tx('translations')}>
+                {relatedCharts.filter(chart => chart.id !== draft.publishedSongId).map(chart => (
+                  <Text key={chart.id} style={{ color: t.colors.sec }}>
+                    {getLanguageChipLabel(chart.language)} · {chart.title}
+                  </Text>
+                ))}
+                <Button title={tx('addTranslation')} variant="secondary"
+                  onPress={addTranslation} disabled={!catalogChart || linkBusy} />
+                <Button title={tx(draft.songGroupId ? 'unlink' : 'linkExisting')}
+                  variant="secondary" disabled={linkBusy}
+                  onPress={draft.songGroupId ? () => {
+                    Alert.alert(tx('unlink'), catalogChart?.title, [
+                      { text: tx('common:cancel'), style: 'cancel' },
+                      { text: tx('unlink'), style: 'destructive', onPress: () => void linkTranslation(null) },
+                    ])
+                  } : chooseTranslationSource} />
+              </Field>
+            ) : null}
 
             <Field label="Country">
               <PlainInput value={form.country} onChangeText={(v) => setField('country', v)} placeholder="e.g. USA" />
@@ -288,14 +411,14 @@ export default function SongEditorScreen() {
               <Button
                 title={busy ? 'Working…' : primaryLabel}
                 onPress={primaryAction}
-                disabled={busy || hasErrors}
+                disabled={busy || checking || linkBusy || hasErrors || Boolean(draft.translationSourceSongId && !form.language)}
               />
-              <Button
+              {!draft.publishedSongId ? <Button
                 title="Save draft"
                 variant="secondary"
                 onPress={() => run(async () => draft.saveDraft(), 'Draft saved.')}
                 disabled={busy}
-              />
+              /> : null}
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -341,8 +464,10 @@ function ChipRow({
   options,
   selected,
   onSelect,
+  format = (value: string) => value,
 }: {
   options: readonly string[]
+  format?: (value: string) => string
   selected: string
   onSelect: (v: string) => void
 }) {
@@ -366,7 +491,7 @@ function ChipRow({
               }}
             >
               <Text style={{ fontSize: 14, fontWeight: '600', color: on ? t.colors.onAccent : t.colors.ink }}>
-                {opt}
+                {format(opt)}
               </Text>
             </Pressable>
           )

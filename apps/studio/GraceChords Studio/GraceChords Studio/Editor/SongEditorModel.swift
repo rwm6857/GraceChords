@@ -80,9 +80,26 @@ final class SongEditorModel: ObservableObject {
     /// The form as it was last saved, for the dirty check.
     private var savedForm: SongForm
 
+    func linkTranslation(to sourceID: String?) async {
+        guard let songID, !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let saved = try await services.songs.saveTranslation(sourceID: sourceID, chartID: songID)
+            songGroupID = saved.songGroupID
+            onSaved?(saved)
+        } catch {
+            errorText = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        }
+    }
+
     // MARK: - Draft recovery
 
     /// Where unsaved work is kept between launches.
+    private let translationSourceID: String?
+    @Published private(set) var translationSourceTitle: String?
+    private(set) var translationSourceSlug: String?
+    @Published private(set) var songGroupID: String?
     private let drafts: DraftStore
     /// This editor's slot in the store — `EditorSession.Target.id`, so a song's id or
     /// the literal `new`. Fixed for the life of the model even after a new song's
@@ -231,10 +248,11 @@ final class SongEditorModel: ObservableObject {
     /// NOT NULL and core's slugify yields "" for an empty title, so a row genuinely
     /// cannot exist before there is a title — and creating one on "New Song" would
     /// leave an empty row behind every time the user changed their mind.
-    init(services: AppServices, drafts: DraftStore = .applicationSupport()) {
+    init(services: AppServices, translationSourceID: String? = nil, drafts: DraftStore = .applicationSupport()) {
         self.services = services
         self.drafts = drafts
-        self.draftKey = "new"
+        self.translationSourceID = translationSourceID
+        self.draftKey = translationSourceID.map { "translation-" + $0 } ?? "new"
         self.form = SongForm()
         self.savedForm = SongForm()
         self.songID = nil
@@ -247,6 +265,7 @@ final class SongEditorModel: ObservableObject {
     init(services: AppServices, songID: String, drafts: DraftStore = .applicationSupport()) {
         self.services = services
         self.drafts = drafts
+        self.translationSourceID = nil
         self.draftKey = songID
         self.form = SongForm()
         self.savedForm = SongForm()
@@ -269,6 +288,29 @@ final class SongEditorModel: ObservableObject {
             // A blank draft still lints, so the "missing title / missing key"
             // warnings are visible from the start rather than after the first
             // keystroke.
+            if let translationSourceID {
+                do {
+                    guard let source = try await services.songs.fetchEditable(id: translationSourceID) else {
+                        restoreDraftIfPresent()
+                        errorText = "The translation source is unavailable."
+                        return
+                    }
+                    translationSourceTitle = source.title
+                    translationSourceSlug = source.slug
+                    var draft = SongForm(row: source)
+                    draft.title = ""
+                    draft.language = ""
+                    draft.chordproContent = ""
+                    draft.youtubeID = ""
+                    draft.pptxURL = ""
+                    form = draft
+                    savedForm = draft
+                } catch {
+                    restoreDraftIfPresent()
+                    errorText = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                    return
+                }
+            }
             restoreDraftIfPresent()
             refreshNow()
             return
@@ -300,6 +342,7 @@ final class SongEditorModel: ObservableObject {
         songID = row.id
         slug = row.slug
         status = row.status
+        songGroupID = row.songGroupID
         refreshNow()
     }
 
@@ -749,6 +792,10 @@ final class SongEditorModel: ObservableObject {
                 let payload = SongWritePayload(form: form, slug: existingSlug, isInsert: false)
                 saved = try await services.songs.update(id: songID, with: payload)
             } else {
+                if translationSourceID != nil && form.language.isEmpty {
+                    errorText = "Choose a language for the translation."
+                    return
+                }
                 let newForm = form
                 let candidates = try await services.songs.fetchDuplicateCandidates()
                 guard !duplicateCheckCancelled, form == newForm else { return }
@@ -769,7 +816,11 @@ final class SongEditorModel: ObservableObject {
                 }
                 guard !duplicateCheckCancelled, form == newForm else { return }
                 let payload = SongWritePayload(form: newForm, slug: newSlug, isInsert: true)
-                saved = try await services.songs.insert(payload)
+                if let translationSourceID {
+                    saved = try await services.songs.saveTranslation(sourceID: translationSourceID, chart: payload)
+                } else {
+                    saved = try await services.songs.insert(payload)
+                }
             }
 
             apply(saved)

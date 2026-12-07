@@ -1,3 +1,4 @@
+import { getLanguageChipLabel } from '@gracechords/core'
 import { useMemo, useState } from 'react'
 import { FlatList, Modal, Pressable, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -6,7 +7,8 @@ import ListRow from '../ListRow'
 import SymbolIcon from '../SymbolIcon'
 import { useTheme } from '../../theme/ThemeProvider'
 import { useKeyboardHeight } from '../../lib/useKeyboardHeight'
-import { songMatchRank } from '../../lib/songSearch'
+import { songPickerGroups } from '../../lib/songSearch'
+import { useAppDefaults } from '../../lib/defaults'
 import type { Song } from '../../lib/useSongList'
 
 // Full-screen "Add songs" picker (slides up over the builder): the Song
@@ -27,7 +29,10 @@ export default function AddSongsModal({
   onToggle: (song: Song) => void
 }) {
   const t = useTheme()
-  const { t: tx } = useTranslation(['setlist', 'common'])
+  const { t: tx, i18n } = useTranslation(['setlist', 'common', 'songLanguages'])
+  const { songLanguage } = useAppDefaults()
+  const preferred = songLanguage || i18n.resolvedLanguage
+  const [expanded, setExpanded] = useState<string | null>(null)
   const insets = useSafeAreaInsets()
   // Keyboard-aware bottom inset: while the keyboard is up the list gains
   // exactly its height of padding, so the rows behind it can scroll into
@@ -38,15 +43,7 @@ export default function AddSongsModal({
   const [query, setQuery] = useState('')
 
   const trimmed = query.trim().toLowerCase()
-  const results = useMemo(() => {
-    if (!trimmed) return songs.slice().sort((a, b) => a.title.localeCompare(b.title))
-    // Rank title matches above tag-only matches, then alphabetically within each.
-    return songs
-      .map((s) => ({ s, rank: songMatchRank(s, trimmed) }))
-      .filter((x) => x.rank !== null)
-      .sort((a, b) => a.rank! - b.rank! || a.s.title.localeCompare(b.s.title))
-      .map((x) => x.s)
-  }, [songs, trimmed])
+  const results = useMemo(() => songPickerGroups(songs, trimmed, preferred), [songs, trimmed, preferred])
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -103,7 +100,7 @@ export default function AddSongsModal({
         {/* Results */}
         <FlatList
           data={results}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => item.chart.song_group_id || item.chart.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           ListEmptyComponent={
@@ -113,15 +110,18 @@ export default function AddSongsModal({
               </Text>
             </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item: { chart: item, charts } }) => {
             const added = addedSongIds.has(item.id)
+            const group = item.song_group_id || item.id
+            const hasChoices = charts.length > 1
             return (
+              <View>
               <ListRow
                 title={item.title}
-                subtitle={item.artist}
+                subtitle={[item.artist, getLanguageChipLabel(item.language)].filter(Boolean).join(' · ')}
                 trailingTop={item.default_key}
-                accessibilityLabel={added ? tx('addSongs.remove', { title: item.title }) : tx('addSongs.add', { title: item.title })}
-                onPress={() => onToggle(item)}
+                accessibilityLabel={hasChoices ? `${item.title}, ${tx('songLanguages:chartLanguage')}` : added ? tx('addSongs.remove', { title: item.title }) : tx('addSongs.add', { title: item.title })}
+                onPress={() => hasChoices ? setExpanded(current => current === group ? null : group) : onToggle(item)}
                 trailing={
                   <View
                     style={{
@@ -134,7 +134,7 @@ export default function AddSongsModal({
                     }}
                   >
                     <SymbolIcon
-                      name={added ? 'checkmark' : 'plus'}
+                      name={hasChoices ? 'chevron.down' : added ? 'checkmark' : 'plus'}
                       size={15}
                       weight="semibold"
                       color={added ? t.colors.onAccent : t.colors.textAccent}
@@ -142,6 +142,15 @@ export default function AddSongsModal({
                   </View>
                 }
               />
+              {hasChoices && expanded === group ? charts.map(chart => (
+                <ListRow key={chart.id} title={chart.title}
+                  subtitle={getLanguageChipLabel(chart.language)}
+                  trailingTop={chart.default_key}
+                  onPress={() => onToggle(chart)}
+                  trailing={<SymbolIcon name={addedSongIds.has(chart.id) ? 'checkmark' : 'plus'}
+                    size={16} color={t.colors.textAccent} />} />
+              )) : null}
+              </View>
             )
           }}
           contentContainerStyle={{

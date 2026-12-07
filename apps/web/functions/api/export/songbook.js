@@ -89,7 +89,7 @@ export async function onRequest(context) {
   // didn't return, e.g. soft-deleted since). The renderer sorts alphabetically.
   const uniqueIds = [...new Set(normalized.map((n) => n.song_id))]
   const inList = uniqueIds.map((id) => encodeURIComponent(id)).join(',')
-  const found = await fetchSongsByFilter(env, `id=in.(${inList})`)
+  const found = await fetchSongsByFilter(env, `id=in.(${inList})`, auth.token)
   if (found.error) return jsonError(found.error, found.status)
   const rowById = new Map(found.rows.map((r) => [r.id, r]))
 

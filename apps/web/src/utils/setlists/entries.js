@@ -41,6 +41,7 @@ export function entrySongFromCatalog(song) {
     default_key: song.originalKey || null,
     tempo: song.tempo ?? null,
     time_signature: song.timeSignature || null,
+    language: song.language,
   }
 }
 

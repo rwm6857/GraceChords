@@ -4,10 +4,10 @@
 
 const LIST_COLUMNS =
   'id, slug, title, artist, default_key, tags, tempo, time_signature, ' +
-  'status, source_song_id, published_song_id, created_at, updated_at'
+  'status, language, source_song_id, translation_source_song_id, published_song_id, created_at, updated_at'
 
 const FULL_COLUMNS =
-  LIST_COLUMNS + ', country, youtube_id, language, pptx_url, mp3_url, chordpro_content'
+  LIST_COLUMNS + ', country, youtube_id, pptx_url, mp3_url, chordpro_content'
 
 /**
  * Fetch the current user's personal songs, newest first.

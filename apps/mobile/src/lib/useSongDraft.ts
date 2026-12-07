@@ -11,8 +11,10 @@ import {
   submitSongSuggestion,
   upsertSong,
   writeAuditLog,
+  saveSongTranslation,
 } from '@gracechords/core'
 import type { SongForm, SongFormErrors } from '@gracechords/core'
+import { invalidateSongCatalog } from './useSong'
 import { supabase } from './supabase'
 import { getDraft, upsertDraft, removeDraft, flushDrafts } from './drafts/draftsStore'
 
@@ -25,7 +27,12 @@ export function useSongDraft(draftId: string, role: string) {
   const [form, setForm] = useState<SongForm>(initial?.form ?? { ...BLANK_SONG_FORM })
   const personalSongId = useRef<string | null>(initial?.personalSongId ?? null)
   const sourceSongId = useRef<string | null>(initial?.sourceSongId ?? null)
+  const translationSourceSongId = initial?.translationSourceSongId ?? null
+  const translationSourceSlug = initial?.translationSourceSlug ?? null
+  const translationSourceTitle = initial?.translationSourceTitle ?? null
   const publishedSongId = useRef<string | null>(initial?.publishedSongId ?? null)
+  const publishedSongSlug = initial?.publishedSongSlug ?? null
+  const [songGroupId, setSongGroupId] = useState(initial?.songGroupId ?? null)
   const [busy, setBusy] = useState(false)
 
   const errors: SongFormErrors = validateSongForm(form)
@@ -38,13 +45,18 @@ export function useSongDraft(draftId: string, role: string) {
         id: draftId,
         personalSongId: personalSongId.current,
         sourceSongId: sourceSongId.current,
+        translationSourceSongId,
+        translationSourceTitle,
+        translationSourceSlug,
         publishedSongId: publishedSongId.current,
+        publishedSongSlug,
+        songGroupId,
         form: next,
         status: 'draft',
         updatedAt: '',
       })
     },
-    [draftId],
+    [draftId, translationSourceSongId, translationSourceTitle, translationSourceSlug, publishedSongSlug, songGroupId],
   )
 
   const setField = useCallback(
@@ -72,11 +84,12 @@ export function useSongDraft(draftId: string, role: string) {
       ...row,
       status: 'draft',
       source_song_id: sourceSongId.current,
+      translation_source_song_id: translationSourceSongId,
     })) as unknown as { id: string }
     personalSongId.current = created.id
     persistDraft(form)
     return created.id
-  }, [form, persistDraft])
+  }, [form, persistDraft, translationSourceSongId])
 
   const saveDraft = useCallback(async () => {
     setBusy(true)
@@ -88,6 +101,7 @@ export function useSongDraft(draftId: string, role: string) {
   }, [ensurePersonalSong])
 
   const submitForReview = useCallback(async () => {
+    if (translationSourceSongId && !form.language) throw new Error('Choose a language for the translation.')
     if (hasErrors) throw new Error('Fix the required fields first.')
     setBusy(true)
     try {
@@ -95,7 +109,10 @@ export function useSongDraft(draftId: string, role: string) {
       const isEdit = !!(sourceSongId.current || publishedSongId.current)
       await submitSongSuggestion(supabase, {
         type: isEdit ? 'edit' : 'addition',
-        payload: formToSongRow(canonicalizeForm(form)),
+        payload: {
+        ...formToSongRow(canonicalizeForm(form)),
+        ...(translationSourceSongId ? { translationSourceId: translationSourceSongId } : {}),
+      },
         songId: sourceSongId.current ?? publishedSongId.current ?? null,
         personalSongId: pid,
       })
@@ -104,17 +121,24 @@ export function useSongDraft(draftId: string, role: string) {
     } finally {
       setBusy(false)
     }
-  }, [draftId, ensurePersonalSong, form, hasErrors])
+  }, [draftId, ensurePersonalSong, form, hasErrors, translationSourceSongId])
 
   const publish = useCallback(async () => {
     if (!canDirectWrite(role)) throw new Error('Only editors can publish directly.')
+    if (translationSourceSongId && !form.language) throw new Error('Choose a language for the translation.')
     if (hasErrors) throw new Error('Fix the required fields first.')
     setBusy(true)
     try {
       const { data: userData } = await supabase.auth.getUser()
       const actorId = userData?.user?.id
-      const existing = publishedSongId.current ? { id: publishedSongId.current } : {}
-      const saved = await upsertSong(supabase, canonicalizeForm(form), existing)
+      const existing = publishedSongId.current
+        ? { id: publishedSongId.current, slug: publishedSongSlug ?? undefined } : {}
+      const saved = translationSourceSongId && !publishedSongId.current
+      ? await saveSongTranslation(supabase, {
+          sourceId: translationSourceSongId,
+          chart: { ...formToSongRow(canonicalizeForm(form)), status: 'published' },
+        })
+      : await upsertSong(supabase, canonicalizeForm(form), existing)
       try {
         await writeAuditLog(supabase, {
           actorId,
@@ -133,11 +157,21 @@ export function useSongDraft(draftId: string, role: string) {
         })
       }
       removeDraft(draftId)
+      invalidateSongCatalog()
       return saved
     } finally {
       setBusy(false)
     }
-  }, [draftId, form, hasErrors, role])
+  }, [draftId, form, hasErrors, role, translationSourceSongId, publishedSongSlug])
+
+  async function linkTranslation(sourceId: string | null) {
+    if (!canDirectWrite(role) || !publishedSongId.current) return
+    const saved = await saveSongTranslation(supabase, { sourceId, chartId: publishedSongId.current })
+    setSongGroupId(saved.song_group_id)
+    const local = getDraft(draftId)
+    if (local) upsertDraft({ ...local, songGroupId: saved.song_group_id })
+    invalidateSongCatalog()
+  }
 
   return {
     form,
@@ -146,6 +180,13 @@ export function useSongDraft(draftId: string, role: string) {
     hasErrors,
     busy,
     canPublish: canDirectWrite(role),
+    translationSourceSongId,
+    translationSourceTitle,
+    translationSourceSlug,
+    publishedSongId: publishedSongId.current,
+    publishedSongSlug,
+    songGroupId,
+    linkTranslation,
     saveDraft,
     submitForReview,
     publish,

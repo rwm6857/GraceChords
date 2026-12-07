@@ -3,7 +3,10 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import MobileEditorPage from './MobileEditorPage'
 import MobilePortalPage from './MobilePortalPage'
+import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
+import SongTranslationControls from '../../components/editor/SongTranslationControls'
+import { normalizeLanguageCode, translationSongForm, saveSongTranslation } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { SearchIcon } from '../../components/Icons'
 import {
@@ -17,6 +20,7 @@ import {
   deriveUniqueSlug,
 } from '@gracechords/core'
 import { useAuth } from '../../hooks/useAuth'
+import { refreshSongCatalog } from '../../hooks/useSongs'
 import { useRole } from '../../hooks/useRole'
 import { showToast } from '../../utils/app/toast'
 import SongEditorForm from '../../components/editor/SongEditorForm'
@@ -74,6 +78,11 @@ function DesktopEditorPage() {
   const { role, isAtLeast } = useRole()
   const editorRef = useRef(null)
 
+  const { t: tLanguage } = useTranslation('songLanguages')
+  const translationSlug = searchParams.get('translationOf')
+  const [translationSource, setTranslationSource] = useState(null)
+  const [translationLoading, setTranslationLoading] = useState(false)
+
   const [song, setSong] = useState(null)
   // When editing a personal draft (opened via ?p=<id> from the library viewer):
   // the id of the personal_songs row being edited, plus its fork provenance.
@@ -86,7 +95,7 @@ function DesktopEditorPage() {
   const [notFound, setNotFound] = useState(false)
   const [loadingError, setLoadingError] = useState(null)
   const [submitted, setSubmitted] = useState(false)
-  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, personalParam || slugParam)
+  const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, personalParam || slugParam, translationSource?.slug)
 
   // Modals / overlays
   const [showPreview, setShowPreview] = useState(false)
@@ -139,6 +148,26 @@ function DesktopEditorPage() {
       setSavedFormValues(BLANK_FORM)
       setIsDirty(false)
       setSubmitted(false)
+      setTranslationSource(null)
+      if (translationSlug && canDirectWrite(role)) {
+        let active = true
+        setTranslationLoading(true)
+        supabase.from('songs').select('id, slug, title, artist, default_key, tempo, time_signature, country, tags')
+          .eq('slug', translationSlug).eq('is_deleted', false).single()
+          .then(({ data, error }) => {
+            if (!active) return
+            if (error) showToast(error.message)
+            else {
+              const form = { ...BLANK_FORM, ...translationSongForm(data) }
+              setTranslationSource(data)
+              setFormValues(form)
+              setSavedFormValues(form)
+            }
+            setTranslationLoading(false)
+          })
+        return () => { active = false }
+      }
+      setTranslationLoading(false)
       return
     }
 
@@ -172,7 +201,7 @@ function DesktopEditorPage() {
         time_signature: data.time_signature || '',
         country: data.country || '',
         youtube_id: data.youtube_id || '',
-        language: data.language || '',
+        language: data.language ? normalizeLanguageCode(data.language) : '',
         pptx_url: data.pptx_url || '',
         tags: data.tags || [],
         chordpro_content: data.chordpro_content || '',
@@ -186,7 +215,7 @@ function DesktopEditorPage() {
 
     load()
     return () => { cancelled = true }
-  }, [slugParam, personalParam, isNewSong])
+  }, [slugParam, personalParam, isNewSong, translationSlug, role])
 
   // ---- Debounced search ----
   useEffect(() => {
@@ -386,7 +415,11 @@ function DesktopEditorPage() {
   }
 
   // ---- Save ----
-  async function handleSave() {
+  async function handleSave({ publication = null } = {}) {
+    if (isNewSong && translationSlug && (!translationSource || translationLoading || !formValues.language)) {
+      showToast(tLanguage('chooseLanguage'))
+      return false
+    }
     if (saving || (personalParam ? personalId !== personalParam : !isNewSong && !song)) return
     setSubmitted(true)
 
@@ -436,7 +469,7 @@ function DesktopEditorPage() {
 
       } else {
         if (isNew && !await confirmNewSong()) return
-        const slug = await deriveUniqueSlug(supabase, payload.title, { currentId: song?.id })
+        const slug = song?.slug || await deriveUniqueSlug(supabase, payload.title)
 
         const upsertPayload = {
           title: payload.title,
@@ -454,15 +487,21 @@ function DesktopEditorPage() {
           is_deleted: false,
           updated_at: new Date().toISOString(),
         }
+        if (publication && !isNew) upsertPayload.status = publication
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
         const songs = supabase.from('songs')
         const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
-        const { data: savedSong, error } = await write.select().single()
+        const { data: savedSong, error } = translationSource && isNew
+          ? { data: await saveSongTranslation(supabase, {
+              sourceId: translationSource.id, chart: { ...upsertPayload, status: publication || 'published' },
+            }), error: null }
+          : await write.select().single()
 
         if (error) { showToast(`Error saving song: ${error.message}`); return }
 
         await writeAuditLog('direct_save', savedSong.id, savedSong.slug, savedSong.title, upsertPayload, null)
+        void refreshSongCatalog(savedSong.id)
         showToast('Song saved')
         setIsDirty(false)
         setSong(savedSong)
@@ -594,7 +633,7 @@ function DesktopEditorPage() {
     showToast('Suggestion loaded into editor. Edit and save to apply.')
   }
 
-  const saveLabel = personalId ? 'Save Draft' : (canDirectWrite(role) ? 'Save' : 'Submit for Review')
+  const saveLabel = personalId ? 'Save Draft' : (canDirectWrite(role) ? (song?.status === 'draft' || translationSource ? tLanguage('publish') : 'Save') : 'Submit for Review')
   const deleteLabel = isAtLeast('admin') ? 'Delete Song' : 'Request Deletion'
 
   return (
@@ -606,6 +645,9 @@ function DesktopEditorPage() {
       </Helmet>
 
       {duplicateWarning && <SongDuplicateDialog {...duplicateWarning} />}
+      {isNewSong && translationSlug && canDirectWrite(role) && (
+        <p className="meta">{tLanguage('translationOf', { title: translationSource?.title || translationSlug })}</p>
+      )}
 
       {/* Confirm dialog (discard / delete / nav guard) */}
       {confirmDialog && (
@@ -728,6 +770,7 @@ function DesktopEditorPage() {
             {/* Left: metadata */}
             <div className="gc-editor-page__panel gc-editor-page__panel--meta">
               <div className="gc-editor-page__panel-title">Metadata</div>
+              {song && canDirectWrite(role) && <SongTranslationControls song={song} onChange={setSong} />}
               <SongEditorForm
                 values={formValues}
                 onChange={handleFormChange}
@@ -765,16 +808,25 @@ function DesktopEditorPage() {
         </>
       )}
 
+      {!slugParam && !personalParam && isAtLeast('editor') && <SuggestionReviewPanel />}
+
       {/* Fixed action bar */}
       <div className="gc-editor-action-bar">
         <button
           type="button"
           className={`gc-btn gc-btn--primary${hasErrors ? ' gc-btn--soft-disabled' : ''}`}
-          onClick={handleSave}
+          onClick={() => handleSave({ publication: song?.status === 'draft' ? 'published' : null })}
           disabled={saving}
         >
           {saving ? 'Saving…' : saveLabel}
         </button>
+
+        {canDirectWrite(role) && (translationSource || song?.status === 'draft') && (
+          <button type="button" className="gc-btn gc-btn--secondary gc-btn--sm" disabled={saving}
+            onClick={() => handleSave({ publication: 'draft' })}>
+            {tLanguage('saveDraft')}
+          </button>
+        )}
 
         {personalId && (
           <button

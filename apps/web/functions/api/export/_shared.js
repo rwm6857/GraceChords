@@ -51,21 +51,21 @@ export async function verifySupabaseJwt(request, env) {
   if (!resp.ok) return { error: `Auth check failed: ${resp.status}`, status: 502 }
   const user = await resp.json().catch(() => null)
   if (!user?.id) return { error: 'Auth response missing user id', status: 502 }
-  return { userId: user.id }
+  return { userId: user.id, token }
 }
 
 const SONG_SELECT = 'id,slug,title,artist,default_key,chordpro_content'
 
-// Fetch songs by a service-role query (RLS bypassed; the caller is already
-// authenticated). `filter` is a PostgREST filter clause, e.g.
+// Use the verified caller token so catalog draft visibility follows song RLS.
+// `filter` is a PostgREST filter clause, e.g.
 // `id=eq.<uuid>` or `id=in.(<uuid>,<uuid>)`.
-export async function fetchSongsByFilter(env, filter) {
+export async function fetchSongsByFilter(env, filter, token) {
   const resp = await fetch(
     `${env.SUPABASE_URL}/rest/v1/songs?select=${SONG_SELECT}&${filter}&is_deleted=eq.false`,
     {
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        Authorization: `Bearer ${token}`,
       },
     },
   )

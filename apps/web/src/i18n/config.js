@@ -19,6 +19,7 @@ export const I18N_NAMESPACES = [
   'home',
   'auth',
   'song',
+  'songLanguages',
   'setlist',
   'profile',
   'admin',

@@ -148,6 +148,12 @@ export function useDraftSetlist() {
     setEntries((prev) => prev.map((e) => (e.entryKey === entryKey ? { ...e, toKey: key } : e)))
   }, [])
 
+  const changeChart = useCallback((entryKey, song) => {
+    setEntries(previous => previous.map(entry => entry.entryKey === entryKey
+      ? { ...entry, songId: song.id, song: entrySongFromCatalog(song) }
+      : entry))
+  }, [])
+
   const replaceEntries = useCallback((next) => {
     setEntries(
       (next || []).map((e) => ({
@@ -191,6 +197,7 @@ export function useDraftSetlist() {
     duplicateEntry,
     moveEntry,
     setKeyFor,
+    changeChart,
     replaceEntries,
     reset,
     deleteSet: async () => {

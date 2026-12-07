@@ -23,6 +23,7 @@ var GraceChordsCore = (() => {
   // apps/studio/js/entry.mjs
   var entry_exports = {};
   __export(entry_exports, {
+    catalogChartIDsJSON: () => catalogChartIDsJSON,
     chordToken: () => chordToken,
     chordVariantsJSON: () => chordVariantsJSON,
     diatonicChordsJSON: () => diatonicChordsJSON,
@@ -41,6 +42,70 @@ var GraceChordsCore = (() => {
     transpose: () => transpose,
     wrapSectionJSON: () => wrapSectionJSON
   });
+
+  // packages/core/src/songs/sort.js
+  function normalizeTitleForSort(title = "") {
+    const t = String(title || "").trim();
+    const t2 = t.replace(/^[^A-Za-z0-9]+/, "") || t;
+    return t2;
+  }
+  function compareSongsByTitle(a, b) {
+    const aa = normalizeTitleForSort(a?.title || "");
+    const bb = normalizeTitleForSort(b?.title || "");
+    const aNum = /^[0-9]/.test(aa);
+    const bNum = /^[0-9]/.test(bb);
+    if (aNum !== bNum) return aNum ? -1 : 1;
+    return aa.localeCompare(bb, void 0, { sensitivity: "base" });
+  }
+
+  // packages/core/src/songs/songCatalog.ts
+  var DEFAULT_SONG_LANGUAGE = "en";
+  var LANGUAGE_ALIASES = {
+    english: "en",
+    eng: "en",
+    spanish: "es",
+    espa\u00F1ol: "es",
+    spa: "es",
+    sp: "es",
+    korean: "ko",
+    \uD55C\uAD6D\uC5B4: "ko",
+    kor: "ko",
+    turkish: "tr",
+    t\u00FCrk\u00E7e: "tr",
+    tur: "tr",
+    arabic: "ar",
+    \u0627\u0644\u0639\u0631\u0628\u064A\u0629: "ar",
+    ara: "ar"
+  };
+  function toLangKey(value = "") {
+    const raw = String(value || "").trim().toLowerCase();
+    if (LANGUAGE_ALIASES[raw]) return LANGUAGE_ALIASES[raw];
+    const base = raw.split(/[-_]/)[0];
+    return /^[a-z]{2,3}$/.test(base) ? base : "";
+  }
+  function normalizeLanguageCode(value, fallback = DEFAULT_SONG_LANGUAGE) {
+    const key = toLangKey(value);
+    return key || toLangKey(fallback) || DEFAULT_SONG_LANGUAGE;
+  }
+  function groupSongRows(rows) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const key = row.song_group_id ? `group:${row.song_group_id}` : `chart:${row.id}`;
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+    return Array.from(groups.values());
+  }
+  function chooseSongChart(rows, { preferred = "en", language = "", rank = () => 0 } = {}) {
+    const requested = language ? normalizeLanguageCode(language) : "";
+    const preference = normalizeLanguageCode(preferred);
+    const scoreLanguage = (row) => {
+      const code = normalizeLanguageCode(row.language);
+      return code === preference ? 0 : code === "en" ? 1 : 2;
+    };
+    return rows.filter((row) => !requested || normalizeLanguageCode(row.language) === requested).map((row) => ({ row, rank: rank(row) })).sort((a, b) => a.rank - b.rank || scoreLanguage(a.row) - scoreLanguage(b.row) || compareSongsByTitle(a.row, b.row) || String(a.row.id).localeCompare(String(b.row.id)))[0]?.row ?? null;
+  }
 
   // packages/core/src/chordpro/index.js
   var KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -449,7 +514,14 @@ var GraceChordsCore = (() => {
 
   // packages/core/src/songs/slug.ts
   function slugify(title) {
-    return (title || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "");
+    const text = (title || "").trim();
+    const slug = text.normalize("NFKD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "");
+    if (slug || !/[\p{L}\p{N}]/u.test(text)) return slug;
+    let hash = 2166136261;
+    for (const character of text.normalize("NFC")) {
+      hash = Math.imul(hash ^ character.codePointAt(0), 16777619);
+    }
+    return `song_${(hash >>> 0).toString(16)}`;
   }
 
   // packages/core/src/chordpro/editing.ts
@@ -1461,6 +1533,14 @@ ${endDir}
     if (value === null) return "null";
     if (typeof value === "string") return `'${value}'`;
     return `${typeof value} ${String(value)}`;
+  }
+  function catalogChartIDsJSON(rowsJSON, preferred, language, ranksJSON) {
+    const rows = JSON.parse(rowsJSON);
+    const ranks = JSON.parse(ranksJSON);
+    return JSON.stringify(groupSongRows(rows).flatMap((group) => {
+      const chart = chooseSongChart(group, { preferred, language, rank: (row) => ranks[row.id] ?? 0 });
+      return chart ? [chart.id] : [];
+    }));
   }
   return __toCommonJS(entry_exports);
 })();

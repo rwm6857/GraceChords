@@ -11,12 +11,12 @@ import { Button, Chip, Input, SongCard } from '../components/ui/layout-kit'
 import { isIncompleteSong } from '../utils/songs/songStatus'
 import { buildTagMap, canonicalizeTags, filterDisplayTags, isHiddenTag, normalizeTagKey, tagLabelFromKey } from '../utils/songs/tags'
 import {
-  buildGroupSearchText,
   buildSongCatalog,
   getLanguageChipLabel,
-  hasGroupLanguage,
-  resolveGroupEntry,
-  resolveInitialSongLanguage,
+  chooseSongChart,
+  normalizeLanguageCode,
+  resolveLibrarySongLanguage,
+  SONG_LANGUAGE_STORAGE_KEY,
   writeSongLanguagePreference,
 } from '../utils/songs/songCatalog'
 
@@ -36,21 +36,25 @@ function personalBadge(s) {
 }
 
 export default function Songs(){
-  const { t } = useTranslation('pages')
+  const { t, i18n } = useTranslation(['pages', 'songLanguages'])
   const { songs: itemsRaw, loading: songsLoading, error: songsError, retry: retrySongs } = useSongs()
   const { personalSongs } = usePersonalSongs()
   const catalog = useMemo(() => buildSongCatalog(itemsRaw), [itemsRaw])
-  const languageChipCodes = catalog.translationLanguages || []
-  const [selectedLanguage, setSelectedLanguage] = useState(() =>
-    resolveInitialSongLanguage(languageChipCodes.length ? languageChipCodes : catalog.allLanguages)
-  )
+  const languageChipCodes = useMemo(() => [...new Set([
+    ...catalog.allLanguages,
+    ...personalSongs.filter(row => !row.published_song_id).map(row => normalizeLanguageCode(row.language)),
+  ])], [catalog.allLanguages, personalSongs])
   const [searchParams] = useSearchParams()
-  const initialQ = searchParams.get('q') || ''
-  const [q, setQ] = useState(initialQ)
+  const [q, setQ] = useState(searchParams.get('q') || '')
+  const [languagePreference, setLanguagePreference] = useState(() => {
+    try { return localStorage.getItem(SONG_LANGUAGE_STORAGE_KEY) || '' } catch { return '' }
+  })
+  const selectedLanguage = resolveLibrarySongLanguage(languageChipCodes, languagePreference, i18n.resolvedLanguage)
 
-  useEffect(() => {
-    writeSongLanguagePreference(selectedLanguage)
-  }, [selectedLanguage])
+  function setLibraryLanguage(language) {
+    setLanguagePreference(language)
+    writeSongLanguagePreference(language)
+  }
 
   const tagMap = useMemo(() => buildTagMap(catalog.items), [catalog.items])
   const COMMUNITY_KEY = useMemo(() => normalizeTagKey('Community'), [])
@@ -58,39 +62,22 @@ export default function Songs(){
   const items = useMemo(() => {
     const out = []
     for (const group of catalog.groups || []) {
-      let display = resolveGroupEntry(group, selectedLanguage)
-      if (!display) continue
-      if (isIncompleteSong(display)) {
-        const fallback = group.variants.find((v) => !isIncompleteSong(v))
-        if (!fallback) continue
-        display = fallback
-      }
-      const { keys, labels } = canonicalizeTags(display.tags || [], tagMap)
-      const searchTags = Array.from(
-        new Set(group.variants.flatMap((v) => v.tags || []))
-      )
-      const searchAuthors = Array.from(
-        new Set(group.variants.flatMap((v) => v.authors || []))
-      )
-      out.push({
-        ...display,
-        tags: labels,
-        tagKeys: keys,
-        hasSelectedLanguage: hasGroupLanguage(group, selectedLanguage),
-        hasTranslations: group.variants.length > 1,
-        group,
-        searchTags,
-        searchAuthors,
-        searchText: buildGroupSearchText(group),
-        searchTitles: group.variants.map((v) => v.title || '').filter(Boolean),
+      const variants = group.variants.filter(variant => !isIncompleteSong(variant))
+      const display = chooseSongChart(variants, {
+        language: selectedLanguage,
+        rank: variant => q.trim() ? searchSongs([variant], q)[0]?.score ?? Infinity : 0,
       })
+      if (!display) continue
+      const { keys, labels } = canonicalizeTags(display.tags || [], tagMap)
+      out.push({ ...display, tags: labels, tagKeys: keys, languageCount: group.languages.length })
     }
 
     // The signed-in user's personal drafts, baked into the same list (sorted +
     // searchable with everything else). A draft that's already been published
     // (published_song_id set) is hidden — its catalog twin already appears.
     for (const p of personalSongs) {
-      if (p.published_song_id) continue
+      const language = normalizeLanguageCode(p.language)
+      if (p.published_song_id || (selectedLanguage && language !== selectedLanguage)) continue
       const { keys, labels } = canonicalizeTags(p.tags || [], tagMap)
       const authors = p.artist ? p.artist.split(/,\s*/).filter(Boolean) : []
       out.push({
@@ -105,9 +92,7 @@ export default function Songs(){
         tags: labels,
         tagKeys: keys,
         authors,
-        hasSelectedLanguage: true, // always visible regardless of language chip
-        hasTranslations: false,
-        group: null,
+        language,
         searchTags: p.tags || [],
         searchAuthors: authors,
         searchText: `${p.title} ${(p.tags || []).join(' ')} ${p.artist || ''}`.toLowerCase(),
@@ -115,7 +100,7 @@ export default function Songs(){
       })
     }
     return out
-  }, [catalog.groups, selectedLanguage, tagMap, personalSongs])
+  }, [catalog.groups, selectedLanguage, tagMap, personalSongs, q])
 
   const navigationType = useNavigationType()
   const navigationTypeRef = useRef(navigationType)
@@ -189,7 +174,7 @@ export default function Songs(){
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lyricsOn, qLower, items, selectedTagsKey, communityOnly, tagPass, communityPass])
 
-  const resultParts = useMemo(() => {
+  const results = useMemo(() => {
     const scoreMap = new Map()
     let list
 
@@ -220,9 +205,6 @@ export default function Songs(){
     }
 
     list.sort((a, b) => {
-      if (a.hasSelectedLanguage !== b.hasSelectedLanguage) {
-        return a.hasSelectedLanguage ? -1 : 1
-      }
       const aSW = qLower && a.title.toLowerCase().startsWith(qLower) ? 1 : 0
       const bSW = qLower && b.title.toLowerCase().startsWith(qLower) ? 1 : 0
       if (aSW !== bSW) return bSW - aSW
@@ -234,19 +216,8 @@ export default function Songs(){
       return compareSongsByTitle(a, b)
     })
 
-    const translated = []
-    const fallback = []
-    for (const item of list) {
-      if (item.hasSelectedLanguage) translated.push(item)
-      else fallback.push(item)
-    }
-    return { translated, fallback }
+    return list
   }, [items, qLower, lyricsOn, lyricsCache, tagPass, communityPass])
-
-  const results = useMemo(
-    () => [...resultParts.translated, ...resultParts.fallback],
-    [resultParts]
-  )
   const [activeIndex, setActiveIndex] = useState(-1)
   const optionRefs = useRef([])
   const resetRef = useRef(false)
@@ -394,20 +365,16 @@ export default function Songs(){
       <div className="HomeHeader">
         <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap'}}>
           <h1 title={t('songs.titleTooltip')} style={{ marginBottom: 0 }}>{t('songs.title')}</h1>
-          {languageChipCodes.length > 0 ? (
-            <div className="tagbar" aria-label={t('songs.languageAria')}>
-              {languageChipCodes.map((code) => (
-                <Chip
-                  key={code}
-                  variant="filter"
-                  selected={selectedLanguage === code}
-                  onClick={() => setSelectedLanguage(code)}
-                  title={t('songs.languageTooltip', { language: getLanguageChipLabel(code) })}
-                >
-                  {getLanguageChipLabel(code)}
-                </Chip>
-              ))}
-            </div>
+          {languageChipCodes.length > 1 ? (
+            <label className="gc-locale-picker">
+              {t('songLanguages:libraryLanguage')}
+              <select className="gc-locale-picker__select"
+                value={languageChipCodes.includes(languagePreference) ? languagePreference : ''}
+                onChange={event => setLibraryLanguage(event.target.value)}>
+                <option value="">{t('songLanguages:followApp')} · {getLanguageChipLabel(resolveLibrarySongLanguage(languageChipCodes, '', i18n.resolvedLanguage))}</option>
+                {languageChipCodes.map(code => <option key={code} value={code}>{getLanguageChipLabel(code)}</option>)}
+              </select>
+            </label>
           ) : null}
         </div>
 
@@ -477,7 +444,7 @@ export default function Songs(){
               </div>
             </div>
           )) : null}
-          {resultParts.translated.map((s, i) => (
+          {results.map((s, i) => (
             <SongCard
               as={Link}
               key={s.id}
@@ -488,7 +455,12 @@ export default function Songs(){
               aria-selected={i === activeIndex}
               className={i === activeIndex ? 'active' : ''}
               title={s.title}
-              rightSlot={personalBadge(s)}
+              rightSlot={personalBadge(s) || (languageChipCodes.length > 1 ? (
+                <span className="gc-tag gc-tag--gray">
+                  {getLanguageChipLabel(s.language)}
+                  {s.languageCount > 1 ? ` · ${t('songLanguages:languages', { count: s.languageCount })}` : ''}
+                </span>
+              ) : null)}
               subtitle={(() => {
                 const visible = filterDisplayTags(s.tags)
                 return `${s.originalKey || '—'}${visible.length ? ` • ${visible.join(', ')}` : ''}`
@@ -496,33 +468,7 @@ export default function Songs(){
             />
           ))}
 
-          {resultParts.translated.length > 0 && resultParts.fallback.length > 0 ? (
-            <div className="gc-translation-divider" role="separator">
-              <span>{t('songs.noTranslation')}</span>
-            </div>
-          ) : null}
 
-          {resultParts.fallback.map((s, i) => {
-            const idx = i + resultParts.translated.length
-            return (
-              <SongCard
-                as={Link}
-                key={s.id}
-                to={s.to || `/song/${s.id}`}
-                role="option"
-                ref={(el) => (optionRefs.current[idx] = el)}
-                tabIndex={idx === activeIndex ? 0 : -1}
-                aria-selected={idx === activeIndex}
-                className={idx === activeIndex ? 'active' : ''}
-                title={s.title}
-                rightSlot={personalBadge(s)}
-                subtitle={(() => {
-                const visible = filterDisplayTags(s.tags)
-                return `${s.originalKey || '—'}${visible.length ? ` • ${visible.join(', ')}` : ''}`
-              })()}
-              />
-            )
-          })}
         </div>
       </div>
     </div>

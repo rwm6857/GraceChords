@@ -1,3 +1,4 @@
+import { chooseSongChart, groupSongRows } from '../../../packages/core/src/songs/songCatalog.ts'
 // Bridge entry for the GraceChords Studio JavaScriptCore context.
 //
 // Imports the chordpro subpath, NOT the '@gracechords/core' barrel: the barrel
@@ -374,4 +375,13 @@ function describe(value) {
   if (value === null) return 'null'
   if (typeof value === 'string') return `'${value}'`
   return `${typeof value} ${String(value)}`
+}
+
+export function catalogChartIDsJSON(rowsJSON, preferred, language, ranksJSON) {
+  const rows = JSON.parse(rowsJSON)
+  const ranks = JSON.parse(ranksJSON)
+  return JSON.stringify(groupSongRows(rows).flatMap(group => {
+    const chart = chooseSongChart(group, { preferred, language, rank: row => ranks[row.id] ?? 0 })
+    return chart ? [chart.id] : []
+  }))
 }

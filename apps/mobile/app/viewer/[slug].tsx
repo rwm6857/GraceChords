@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Animated, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as Crypto from 'expo-crypto'
@@ -14,6 +14,10 @@ import {
   stepsBetween,
   transposeSymPrefer,
   songRowToForm,
+  getLanguageChipLabel,
+  normalizeLanguageCode,
+  canDirectWrite,
+  fetchSongBySlug,
   fetchPersonalSongById,
 } from '@gracechords/core'
 import {
@@ -23,6 +27,9 @@ import {
   type ChordStyle,
 } from '../../src/components/ChordChart'
 // CHART_LINE_HEIGHT / CHART_FONT_SIZE / CHART_LYRIC_FONT drive the raw-text fallback.
+import { languageOptionLabel } from '../../src/i18n/config'
+import OptionSheet from '../../src/components/OptionSheet'
+import { useUserRole } from '../../src/lib/useUserRole'
 import ExportSheet from '../../src/components/ExportSheet'
 import HeaderIconButton from '../../src/components/HeaderIconButton'
 import KeyPickerSheet from '../../src/components/setlist/KeyPickerSheet'
@@ -39,7 +46,7 @@ import ViewOptionsSheet, {
 import { capoChipValues } from '../../src/lib/capo'
 import { exportSong } from '../../src/lib/exportSong'
 import { pushSongToTelegram, TELEGRAM_BOT_URL } from '../../src/lib/telegramPush'
-import { useSong, usePersonalSong } from '../../src/lib/useSong'
+import { useSong, usePersonalSong, useSongTranslations, type SongDetail } from '../../src/lib/useSong'
 import { supabase } from '../../src/lib/supabase'
 import { upsertDraft } from '../../src/lib/drafts/draftsStore'
 import { actionFailureMessage } from '../../src/lib/errors'
@@ -67,15 +74,16 @@ const TRANSPOSE_BAR_CLEARANCE = 96
 
 export default function ViewerScreen() {
   const t = useTheme()
-  const { t: tx } = useTranslation(['song', 'export', 'errors', 'common'])
+  const { t: tx } = useTranslation(['song', 'export', 'errors', 'common', 'songLanguages'])
   const router = useRouter()
-  const { slug, title, songKey, initialKey, source, personalId } = useLocalSearchParams<{
+  const { slug, title, songKey, initialKey, source, personalId, chartDisplay } = useLocalSearchParams<{
     slug: string
     title?: string
     songKey?: string
     initialKey?: string
     source?: string
     personalId?: string
+    chartDisplay?: string
   }>()
 
   // A personal draft is read from personal_songs (owner-scoped); a catalog song
@@ -85,6 +93,9 @@ export default function ViewerScreen() {
   const catalog = useSong(isPersonal ? undefined : slug)
   const personal = usePersonalSong(isPersonal ? personalId : undefined)
   const { song, loading, error } = isPersonal ? personal : catalog
+  const charts = useSongTranslations(isPersonal ? null : song?.song_group_id)
+  const { role } = useUserRole()
+  const canEditCatalog = !isPersonal && canDirectWrite(role)
 
   // Record the open for Home's "Continue where you left off" card once the song
   // (with its real title/artist/key) has loaded. Device-local history only.
@@ -121,19 +132,22 @@ export default function ViewerScreen() {
   // discarded on unmount, never persisted.
   const [delta, setDelta] = useState(0)
   // View options — all session-ephemeral.
-  const [showChords, setShowChords] = useState(true)
-  const [showSections, setShowSections] = useState(true)
+  const [showChords, setShowChords] = useState(chartDisplay?.[0] !== '0')
+  const [showSections, setShowSections] = useState(chartDisplay?.[1] !== '0')
   // Chord style initializes from the app-wide default (read-on-open); in-viewer
   // changes stay session-local — no write-back to the global default.
-  const [chordStyle, setChordStyle] = useState<ChordStyle>(() => getDefaultsSnapshot().chordStyle)
-  const [accidental, setAccidental] = useState<Accidental>('sharp')
+  const [chordStyle, setChordStyle] = useState<ChordStyle>(() => {
+    const style = chartDisplay?.split(':')[1]
+    return style === 'letters' || style === 'solfege' ? style : getDefaultsSnapshot().chordStyle
+  })
+  const [accidental, setAccidental] = useState<Accidental>(chartDisplay?.endsWith(':flat') ? 'flat' : 'sharp')
   // Seed the accidental from the key until the user flips it themselves.
-  const accidentalTouched = useRef(false)
+  const accidentalTouched = useRef(Boolean(chartDisplay))
   const setAccidentalManual = (v: Accidental) => {
     accidentalTouched.current = true
     setAccidental(v)
   }
-  const [sheet, setSheet] = useState<null | 'options' | 'export' | 'key'>(null)
+  const [sheet, setSheet] = useState<null | 'options' | 'export' | 'key' | 'language'>(null)
   // Header is a floating overlay so the chart runs edge-to-edge; its measured
   // height seeds the chart's top inset, so the first line starts where the
   // header sits and the user can scroll up into that space.
@@ -145,6 +159,19 @@ export default function ViewerScreen() {
   const steps = (((seedSteps + delta) % 12) + 12) % 12
   const preferFlat = resolvePreferFlat(accidental)
   const effectiveKey = steps ? transposeSymPrefer(nativeKey, steps, preferFlat) : nativeKey
+
+  function selectChart(value: string) {
+    if (value !== slug) {
+      router.replace({
+        pathname: '/viewer/[slug]',
+        params: {
+          slug: value,
+          ...(delta || initialKey ? { initialKey: effectiveKey } : {}),
+          chartDisplay: `${Number(showChords)}${Number(showSections)}:${chordStyle}:${accidental}`,
+        },
+      })
+    }
+  }
 
   // Mirror the displayed key into the recent-songs entry (data only — the
   // Home Recent-songs card reopens the song in this key via initialKey).
@@ -243,6 +270,24 @@ export default function ViewerScreen() {
   // seeded/native key the taps started from. Zero/upward → null → no chip.
   const capoValues = effectiveKey ? capoChipValues(delta, effectiveKey, preferFlat, chordStyle) : null
   const capoText = capoValues ? tx('song:viewer.capo', capoValues) : null
+  const languageCode = song ? normalizeLanguageCode(song.language).toUpperCase() : ''
+  const languageButtonSize = Platform.OS === 'android' ? 48 : 44
+
+  async function openCatalogEditor() {
+    if (!canEditCatalog || !slug) return
+    try {
+      const row: SongDetail | null = await fetchSongBySlug(supabase, slug, { columns: '*' })
+      if (!row) return
+      const draftId = Crypto.randomUUID()
+      upsertDraft({
+        id: draftId, form: songRowToForm(row), status: 'draft', updatedAt: '',
+        publishedSongId: row.id, publishedSongSlug: row.slug, songGroupId: row.song_group_id,
+      })
+      router.push({ pathname: '/editor/[draftId]', params: { draftId } })
+    } catch (error) {
+      Alert.alert(tx('song:viewer.editSong'), actionFailureMessage('Viewer.editCatalog', error, tx))
+    }
+  }
 
   // Open the editor on this personal draft: re-fetch the full row (the viewer
   // detail omits tags/country/etc.), seed a local draft, and push the editor.
@@ -254,10 +299,16 @@ export default function ViewerScreen() {
         | null
       if (!row) return
       const draftId = Crypto.randomUUID()
+      const translationSource = row.translation_source_song_id
+        ? await supabase.from('songs').select('title, slug').eq('id', row.translation_source_song_id).maybeSingle()
+        : null
       upsertDraft({
         id: draftId,
         personalSongId: row.id,
         sourceSongId: row.source_song_id ?? null,
+        translationSourceSongId: row.translation_source_song_id ?? null,
+        translationSourceTitle: translationSource?.data?.title ?? null,
+        translationSourceSlug: translationSource?.data?.slug ?? null,
         publishedSongId: row.published_song_id ?? null,
         form: songRowToForm(row),
         status: 'draft',
@@ -391,6 +442,9 @@ export default function ViewerScreen() {
                 />
               </Pressable>
             ) : null}
+            {canEditCatalog ? (
+              <HeaderIconButton icon="square.and.pencil" label={tx('song:viewer.editSong')} onPress={openCatalogEditor} />
+            ) : null}
             <HeaderIconButton icon="ellipsis" label={tx('song:viewer.viewOptions')} onPress={() => setSheet('options')} />
             <HeaderIconButton
               icon="square.and.arrow.up"
@@ -414,6 +468,42 @@ export default function ViewerScreen() {
           >
             {displayTitle}
           </Text>
+          {song && charts.length > 1 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tx('songLanguages:chooseTranslation')}
+              accessibilityValue={{ text: getLanguageChipLabel(song.language) }}
+              onPress={() => setSheet('language')}
+              android_ripple={{ foreground: true }}
+              style={({ pressed }) => ({
+                minHeight: languageButtonSize,
+                minWidth: languageButtonSize,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: t.radii.sm,
+                overflow: 'hidden',
+                opacity: pressed && Platform.OS !== 'android' ? 0.65 : 1,
+              })}
+            >
+              <View style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: t.spacing.xs,
+                paddingHorizontal: t.spacing.xs,
+                paddingVertical: t.spacing.xs,
+                borderRadius: t.radii.sm,
+                backgroundColor: t.colors.surfaceAlt,
+              }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: t.colors.textAccent }}>
+                  {languageCode}
+                </Text>
+                <SymbolIcon name="chevron.down" size={10} color={t.colors.textAccent} />
+              </View>
+            </Pressable>
+          ) : song ? (
+            <Text accessibilityLabel={getLanguageChipLabel(song.language)}
+              style={{ fontSize: 12, fontWeight: '600', color: t.colors.muted }}>{languageCode}</Text>
+          ) : null}
           {isPersonal ? <PersonalChip /> : <StarButton songId={song?.id} />}
         </View>
         {/* Subtitle row: Key pill (+ time sig / BPM). The author/artist is
@@ -423,6 +513,7 @@ export default function ViewerScreen() {
           style={{
             marginTop: 6,
             flexDirection: 'row',
+            flexWrap: 'wrap',
             alignItems: 'center',
             gap: t.spacing.sm,
           }}
@@ -536,6 +627,17 @@ export default function ViewerScreen() {
         <RawFallback content={song.chordpro_content || ''} parseError={parseError} />
       )}
 
+      <OptionSheet
+        visible={sheet === 'language'}
+        selectAfterDismiss
+        title={tx('songLanguages:chooseTranslation')}
+        value={slug}
+        options={charts.map(chart => ({
+          value: chart.slug, label: languageOptionLabel(normalizeLanguageCode(chart.language), tx), subtitle: chart.title,
+        }))}
+        onSelect={selectChart}
+        onClose={() => setSheet(null)}
+      />
       <ViewOptionsSheet
         visible={sheet === 'options'}
         onClose={() => setSheet(null)}

@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text } from 'react-native'
 import { useTheme } from '../theme/ThemeProvider'
 import { useAccessibilityFlags } from '../lib/accessibilityFlags'
 import SymbolIcon from './SymbolIcon'
@@ -13,30 +13,42 @@ export default function Chip({
   label,
   selected = false,
   onPress,
+  accessibilityLabel,
+  dropdown = false,
 }: {
   label: string
   selected?: boolean
   onPress?: () => void
+  accessibilityLabel?: string
+  dropdown?: boolean
 }) {
   const t = useTheme()
   const { differentiateWithoutColor } = useAccessibilityFlags()
   const showCue = selected && differentiateWithoutColor
+  const androidDropdown = dropdown && Platform.OS === 'android'
+  const foreground = selected ? t.colors.onAccent : dropdown ? t.colors.textAccent : t.colors.ink
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={dropdown ? undefined : { selected }}
+      android_ripple={androidDropdown ? { foreground: true } : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: showCue ? t.spacing.xs : 0,
+        justifyContent: 'center',
+        minHeight: dropdown ? (androidDropdown ? 48 : 44) : undefined,
+        minWidth: dropdown ? (androidDropdown ? 48 : 44) : undefined,
+        gap: showCue || dropdown ? t.spacing.xs : 0,
         paddingVertical: t.spacing.sm,
         paddingHorizontal: t.spacing.lg,
         borderRadius: t.radii.pill,
         backgroundColor: selected ? t.colors.accent : t.colors.surfaceAlt,
         borderWidth: 1,
         borderColor: selected ? t.colors.accent : t.colors.border,
-        opacity: pressed ? 0.85 : 1,
+        opacity: pressed && !androidDropdown ? 0.75 : 1,
+        overflow: androidDropdown ? 'hidden' : 'visible',
       })}
     >
       {showCue ? (
@@ -47,11 +59,12 @@ export default function Chip({
           fontSize: 14,
           fontWeight: '600',
           letterSpacing: -0.2,
-          color: selected ? t.colors.onAccent : t.colors.ink,
+          color: foreground,
         }}
       >
         {label}
       </Text>
+      {dropdown ? <SymbolIcon name="chevron.down" size={12} color={foreground} /> : null}
     </Pressable>
   )
 }
