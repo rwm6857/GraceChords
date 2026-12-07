@@ -135,7 +135,8 @@
         "expo-build-properties",
         {
           "ios": {
-            "useFrameworks": "static"
+            "useFrameworks": "static",
+            "usePrecompiledModules": false
           },
           "android": {
             "enableMinifyInReleaseBuilds": true,
