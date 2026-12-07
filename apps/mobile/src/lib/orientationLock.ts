@@ -1,16 +1,12 @@
+import { Platform } from 'react-native'
 import * as Device from 'expo-device'
 import * as ScreenOrientation from 'expo-screen-orientation'
 
-// Orientation policy: phones stay portrait (both platforms), tablets rotate
-// freely. `app.json` sets `orientation: "default"` so the native manifest /
-// Info.plist allow every orientation; this narrows that per device class at
-// runtime. This is what unblocks the tablet UI on Android — a portrait-locked
-// activity is treated as non-resizeable on large screens and gets letterboxed
-// into a phone-sized compat window, so `useIsTabletWidth` (≥ 600pt) never
-// fires. Letting tablets fill the screen (and rotate to landscape) is what the
-// existing split-view / grid / two-column layouts key off of. iPad already
-// behaved this way; this brings Android tablets in line.
+// UIKit handles fold and rotation for resizable iOS 27 scenes. Android still
+// needs rotation enabled on tablets so their activity can fill the display.
 export async function applyOrientationLock(): Promise<void> {
+  if (Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 27) return
+
   try {
     const type = await Device.getDeviceTypeAsync()
     if (type === Device.DeviceType.TABLET) {
@@ -18,8 +14,6 @@ export async function applyOrientationLock(): Promise<void> {
       // and the two-column chart mode depend on this.
       await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.ALL)
     } else {
-      // Keep the existing portrait preference. A resizable iOS 27 scene
-      // can still rotate, so the layout follows the available viewport.
       await ScreenOrientation.lockAsync(
         ScreenOrientation.OrientationLock.PORTRAIT_UP,
       )
