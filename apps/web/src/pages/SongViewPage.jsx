@@ -523,6 +523,7 @@ export default function SongView(){
 
   const editHref = personalParam ? `/portal/editor?p=${personalParam}` : null
 
+  const visibleTags = filterDisplayTags(entry?.tags)
   const desktopToolbar = !isNarrow ? (
     <Toolbar className="gc-song-toolbar">
       <div className="gc-toolbar__group">
@@ -686,19 +687,15 @@ export default function SongView(){
             )}
           </div>
         }
-        subtitle={`Key: ${baseKey}${parsed?.meta?.capo ? ` • Capo: ${parsed.meta.capo}` : ''}`}
+        subtitle={
+          <span className="gc-song-meta">
+            <span>{`Key: ${baseKey}${parsed?.meta?.capo ? ` • Capo: ${parsed.meta.capo}` : ''}`}</span>
+            {visibleTags.map(tag => (
+              <Chip key={tag} variant="tag">{tag}</Chip>
+            ))}
+          </span>
+        }
       >
-        {(() => {
-          const visibleTags = filterDisplayTags(entry?.tags)
-          if (!visibleTags.length) return null
-          return (
-            <div className="gc-song-tags">
-              {visibleTags.map(t => (
-                <Chip key={t} variant="tag">{t}</Chip>
-              ))}
-            </div>
-          )
-        })()}
         {desktopToolbar}
       </PageHeader>
 
