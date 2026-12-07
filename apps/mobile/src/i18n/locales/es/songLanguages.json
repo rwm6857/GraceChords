@@ -4,6 +4,8 @@
   "libraryLanguage": "Idioma de la biblioteca",
   "preferredLanguage": "Idioma preferido de las canciones",
   "followApp": "Usar el idioma de la aplicación",
+  "chooseTranslation": "Elegir traducción",
+  "names": {"en": "Inglés", "es": "Español", "ko": "Coreano", "tr": "Turco", "ar": "Árabe"},
   "chartLanguage": "Idioma de la partitura",
   "languages": "{{count}} idiomas",
   "lyricsLanguage": "Idioma de la letra",

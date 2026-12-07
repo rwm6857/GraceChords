@@ -4,6 +4,8 @@
   "libraryLanguage": "라이브러리 언어",
   "preferredLanguage": "선호하는 곡 언어",
   "followApp": "앱 언어 따르기",
+  "chooseTranslation": "번역 선택",
+  "names": {"en": "영어", "es": "스페인어", "ko": "한국어", "tr": "튀르키예어", "ar": "아랍어"},
   "chartLanguage": "악보 언어",
   "languages": "{{count}}개 언어",
   "lyricsLanguage": "가사 언어",

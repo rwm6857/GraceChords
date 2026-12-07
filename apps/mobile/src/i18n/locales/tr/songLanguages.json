@@ -4,6 +4,8 @@
   "libraryLanguage": "Kitaplık dili",
   "preferredLanguage": "Tercih edilen şarkı dili",
   "followApp": "Uygulama dilini izle",
+  "chooseTranslation": "Çeviri seç",
+  "names": {"en": "İngilizce", "es": "İspanyolca", "ko": "Korece", "tr": "Türkçe", "ar": "Arapça"},
   "chartLanguage": "Nota dili",
   "languages": "{{count}} dil",
   "lyricsLanguage": "Söz dili",

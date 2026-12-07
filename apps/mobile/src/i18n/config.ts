@@ -3,20 +3,21 @@
 // derived from the locale folders in resources.ts — this module only holds the
 // pieces that can't come from the filesystem (labels, resolution rules).
 
+import { getLanguageChipLabel } from '@gracechords/core/songs/songCatalog'
+
 export const DEFAULT_LOCALE = 'en'
 
-// code → native display name for the Settings picker. Hermes has no
-// Intl.DisplayNames data (same constraint as core's translationMenu.ts), so
-// names are explicit; unknown codes fall back to the uppercased code.
-const LOCALE_LABELS: Record<string, string> = {
-  en: 'English',
-  es: 'Español',
-  ko: '한국어',
-  tr: 'Türkçe',
+export function localeLabel(code: string): string {
+  return code ? getLanguageChipLabel(code) : ''
 }
 
-export function localeLabel(code: string): string {
-  return LOCALE_LABELS[code] ?? code.toUpperCase()
+export function languageOptionLabel(
+  code: string,
+  translate: (key: string, options: { defaultValue: string }) => string,
+): string {
+  const native = localeLabel(code)
+  const localized = translate(`songLanguages:names.${code}`, { defaultValue: native })
+  return localized === native ? native : `${localized} – ${native}`
 }
 
 /** 'ko-KR' / 'en_US' → 'ko' / 'en'. Empty input stays empty. */

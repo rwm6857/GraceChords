@@ -32,7 +32,7 @@ import {
   type ThemePref,
 } from '../lib/defaults'
 import { applyLanguagePreference, SUPPORTED_LOCALES } from '../i18n'
-import { localeLabel, normalizeLanguageTag } from '../i18n/config'
+import { languageOptionLabel, localeLabel, normalizeLanguageTag } from '../i18n/config'
 import { formatReminderTime, useReaderReminder } from '../lib/readerReminder'
 import {
   disableReaderReminder,
@@ -107,7 +107,7 @@ export default function SettingsScreen() {
   // derived from src/i18n/locales/, not hardcoded).
   const languageOptions = [
     { value: LANGUAGE_SYSTEM, label: tx('languageAutomatic') },
-    ...SUPPORTED_LOCALES.map((code) => ({ value: code, label: localeLabel(code) })),
+    ...SUPPORTED_LOCALES.map((code) => ({ value: code, label: languageOptionLabel(code, tx) })),
   ]
   // The row shows the RESOLVED language (what the UI is actually in), even
   // when the stored pref is "follow the device".
@@ -443,7 +443,7 @@ export default function SettingsScreen() {
         title={tx('songLanguages:preferredLanguage')}
         options={[
           { value: '', label: tx('songLanguages:followApp') },
-          ...Object.entries(SONG_LANGUAGE_LABELS).map(([value, label]) => ({ value, label })),
+          ...Object.keys(SONG_LANGUAGE_LABELS).map(value => ({ value, label: languageOptionLabel(value, tx) })),
         ]}
         value={defaults.songLanguage ?? ''}
         onSelect={value => setPreferredSongLanguage(value || null)}

@@ -4,6 +4,8 @@
   "libraryLanguage": "Library language",
   "preferredLanguage": "Preferred song language",
   "followApp": "Follow app language",
+  "chooseTranslation": "Choose translation",
+  "names": {"en": "English", "es": "Spanish", "ko": "Korean", "tr": "Turkish", "ar": "Arabic"},
   "chartLanguage": "Chart language",
   "languages": "{{count}} languages",
   "lyricsLanguage": "Lyrics language",

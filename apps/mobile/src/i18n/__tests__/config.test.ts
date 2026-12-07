@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localeLabel, normalizeLanguageTag, resolveLanguage } from '../config'
+import { languageOptionLabel, localeLabel, normalizeLanguageTag, resolveLanguage } from '../config'
 
 const SUPPORTED = ['en', 'tr']
 
@@ -45,5 +45,16 @@ describe('localeLabel', () => {
     expect(localeLabel('en')).toBe('English')
     expect(localeLabel('tr')).toBe('Türkçe')
     expect(localeLabel('xx')).toBe('XX')
+  })
+})
+
+describe('languageOptionLabel', () => {
+  it('shows both names when they differ and avoids repeating identical names', () => {
+    expect(languageOptionLabel('tr', () => 'Turkish')).toBe('Turkish – Türkçe')
+    expect(languageOptionLabel('tr', () => 'Türkçe')).toBe('Türkçe')
+  })
+
+  it('uses the catalog label for an untranslated language code', () => {
+    expect(languageOptionLabel('xx', (_key, { defaultValue }) => defaultValue)).toBe('XX')
   })
 })

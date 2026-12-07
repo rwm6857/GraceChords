@@ -20,6 +20,7 @@ import SymbolIcon from '../components/SymbolIcon'
 import EmptyState from '../components/EmptyState'
 import OptionSheet from '../components/OptionSheet'
 import Chip from '../components/Chip'
+import { languageOptionLabel } from '../i18n/config'
 import AlphaScrubber, { ALPHABET } from '../components/AlphaScrubber'
 import FilterSortSheet, { type SortDir, type SortKey } from '../components/FilterSortSheet'
 import { songBadge } from '../components/PersonalChip'
@@ -581,7 +582,7 @@ export default function SongLibraryScreen() {
         value={songLanguage && languages.includes(songLanguage) ? songLanguage : ''}
         options={[
           { value: '', label: tx('songLanguages:followApp') },
-          ...languages.map(value => ({ value, label: getLanguageChipLabel(value) })),
+          ...languages.map(value => ({ value, label: languageOptionLabel(value, tx) })),
         ]}
         onSelect={value => setPreferredSongLanguage(value || null)}
         onClose={() => setLanguagePickerOpen(false)}

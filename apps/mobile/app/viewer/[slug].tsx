@@ -15,6 +15,7 @@ import {
   transposeSymPrefer,
   songRowToForm,
   getLanguageChipLabel,
+  normalizeLanguageCode,
   canDirectWrite,
   fetchSongBySlug,
   fetchPersonalSongById,
@@ -26,6 +27,8 @@ import {
   type ChordStyle,
 } from '../../src/components/ChordChart'
 // CHART_LINE_HEIGHT / CHART_FONT_SIZE / CHART_LYRIC_FONT drive the raw-text fallback.
+import Chip from '../../src/components/Chip'
+import { languageOptionLabel } from '../../src/i18n/config'
 import OptionSheet from '../../src/components/OptionSheet'
 import { useUserRole } from '../../src/lib/useUserRole'
 import ExportSheet from '../../src/components/ExportSheet'
@@ -473,6 +476,7 @@ export default function ViewerScreen() {
           style={{
             marginTop: 6,
             flexDirection: 'row',
+            flexWrap: 'wrap',
             alignItems: 'center',
             gap: t.spacing.sm,
           }}
@@ -492,10 +496,12 @@ export default function ViewerScreen() {
             </View>
           ) : null}
           {song && charts.length > 1 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={tx('songLanguages:chartLanguage')}
-              onPress={() => setSheet('language')}>
-              <Text style={{ color: t.colors.textAccent }}>{getLanguageChipLabel(song.language)} ▾</Text>
-            </Pressable>
+            <Chip
+              dropdown
+              label={getLanguageChipLabel(song.language)}
+              accessibilityLabel={`${tx('songLanguages:chooseTranslation')}, ${getLanguageChipLabel(song.language)}`}
+              onPress={() => setSheet('language')}
+            />
           ) : song ? <Text style={{ color: t.colors.muted }}>{getLanguageChipLabel(song.language)}</Text> : null}
           {song?.time_signature ? (
             <Text style={{ fontSize: 12.5, color: t.colors.muted }}>{song.time_signature}</Text>
@@ -595,10 +601,10 @@ export default function ViewerScreen() {
       <OptionSheet
         visible={sheet === 'language'}
         selectAfterDismiss
-        title={tx('songLanguages:chartLanguage')}
+        title={tx('songLanguages:chooseTranslation')}
         value={slug}
         options={charts.map(chart => ({
-          value: chart.slug, label: getLanguageChipLabel(chart.language), subtitle: chart.title,
+          value: chart.slug, label: languageOptionLabel(normalizeLanguageCode(chart.language), tx), subtitle: chart.title,
         }))}
         onSelect={selectChart}
         onClose={() => setSheet(null)}
