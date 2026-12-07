@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Animated, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as Crypto from 'expo-crypto'
@@ -27,7 +27,6 @@ import {
   type ChordStyle,
 } from '../../src/components/ChordChart'
 // CHART_LINE_HEIGHT / CHART_FONT_SIZE / CHART_LYRIC_FONT drive the raw-text fallback.
-import Chip from '../../src/components/Chip'
 import { languageOptionLabel } from '../../src/i18n/config'
 import OptionSheet from '../../src/components/OptionSheet'
 import { useUserRole } from '../../src/lib/useUserRole'
@@ -271,6 +270,8 @@ export default function ViewerScreen() {
   // seeded/native key the taps started from. Zero/upward → null → no chip.
   const capoValues = effectiveKey ? capoChipValues(delta, effectiveKey, preferFlat, chordStyle) : null
   const capoText = capoValues ? tx('song:viewer.capo', capoValues) : null
+  const languageCode = song ? normalizeLanguageCode(song.language).toUpperCase() : ''
+  const languageButtonSize = Platform.OS === 'android' ? 48 : 44
 
   async function openCatalogEditor() {
     if (!canEditCatalog || !slug) return
@@ -467,6 +468,42 @@ export default function ViewerScreen() {
           >
             {displayTitle}
           </Text>
+          {song && charts.length > 1 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tx('songLanguages:chooseTranslation')}
+              accessibilityValue={{ text: getLanguageChipLabel(song.language) }}
+              onPress={() => setSheet('language')}
+              android_ripple={{ foreground: true }}
+              style={({ pressed }) => ({
+                minHeight: languageButtonSize,
+                minWidth: languageButtonSize,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: t.radii.sm,
+                overflow: 'hidden',
+                opacity: pressed && Platform.OS !== 'android' ? 0.65 : 1,
+              })}
+            >
+              <View style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: t.spacing.xs,
+                paddingHorizontal: t.spacing.xs,
+                paddingVertical: t.spacing.xs,
+                borderRadius: t.radii.sm,
+                backgroundColor: t.colors.surfaceAlt,
+              }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: t.colors.textAccent }}>
+                  {languageCode}
+                </Text>
+                <SymbolIcon name="chevron.down" size={10} color={t.colors.textAccent} />
+              </View>
+            </Pressable>
+          ) : song ? (
+            <Text accessibilityLabel={getLanguageChipLabel(song.language)}
+              style={{ fontSize: 12, fontWeight: '600', color: t.colors.muted }}>{languageCode}</Text>
+          ) : null}
           {isPersonal ? <PersonalChip /> : <StarButton songId={song?.id} />}
         </View>
         {/* Subtitle row: Key pill (+ time sig / BPM). The author/artist is
@@ -495,14 +532,6 @@ export default function ViewerScreen() {
               </Text>
             </View>
           ) : null}
-          {song && charts.length > 1 ? (
-            <Chip
-              dropdown
-              label={getLanguageChipLabel(song.language)}
-              accessibilityLabel={`${tx('songLanguages:chooseTranslation')}, ${getLanguageChipLabel(song.language)}`}
-              onPress={() => setSheet('language')}
-            />
-          ) : song ? <Text style={{ color: t.colors.muted }}>{getLanguageChipLabel(song.language)}</Text> : null}
           {song?.time_signature ? (
             <Text style={{ fontSize: 12.5, color: t.colors.muted }}>{song.time_signature}</Text>
           ) : null}
