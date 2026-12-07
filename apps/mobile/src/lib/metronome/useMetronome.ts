@@ -112,11 +112,13 @@ export function useMetronome(initialBpm = 100): Metronome {
 
   const start = useCallback(async () => {
     if (intervalRef.current !== null) return
-    AudioManager.setAudioSessionOptions({
-      iosCategory: 'playback',
-      iosMode: 'default',
-      iosOptions: ['mixWithOthers'],
-      iosAllowHaptics: true,
+    AudioManager.setSystemOptions({
+      ios: {
+        category: 'playback',
+        mode: 'default',
+        options: ['mixWithOthers'],
+        allowHaptics: true,
+      },
     })
     await AudioManager.setAudioSessionActivity(true).catch(() => {})
     let ctx = ctxRef.current

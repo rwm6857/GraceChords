@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type ComponentRef, useRef, useState } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -200,7 +200,7 @@ export default function IntroScreen() {
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
   const { reduceMotion } = useAccessibilityFlags()
-  const scroller = useRef<ScrollView>(null)
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
   const [page, setPage] = useState(0)
 
   const isLast = page === CARD_COUNT - 1

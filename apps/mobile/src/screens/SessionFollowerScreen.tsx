@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   AppState,
@@ -112,7 +112,7 @@ export default function SessionFollowerScreen({ code }: { code: string }) {
   const accidentalTouched = useRef(false)
   const [chartAreaH, setChartAreaH] = useState(0)
 
-  const scrollRef = useRef<ScrollView | null>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null)
 
   // Late-join: fetch the row once, then subscribe for live updates. On (re)connect
   // re-fetch so a reconnect resyncs anything missed while disconnected.

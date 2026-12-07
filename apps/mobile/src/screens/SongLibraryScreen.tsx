@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -135,7 +135,7 @@ export default function SongLibraryScreen() {
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set())
 
-  const inputRef = useRef<TextInput>(null)
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const listRef = useRef<SectionList<LibraryRow, Section>>(null)
 
   const availableTags = useMemo(() => {

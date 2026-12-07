@@ -28,6 +28,48 @@ hand in the Play Console — `eas submit` can't create the listing.
   strictly higher version or App Store Connect rejects them (`90186`, `90062`).
   Bump per release, not per build.
 
+## iOS 27 migration and internal testing
+
+The SDK 58 release uses the iOS 27.2 SDK and targets iOS 16.4 and later.
+The shared native dependencies also require an Android Release build and
+smoke test. The iOS build uses the pinned Xcode 27.2 EAS image. Prebuild
+generates the scene delegate and launch screen from the Expo configuration.
+
+- Confirm the version in App Store Connect before opening the train. Use
+  `1.3.0` for the first SDK 58 binary and its app-version-based OTA runtime.
+  Verify last-compatible-version availability for older devices in App Store
+  Connect. Keep backend access compatible with the published 1.2.x app.
+- From a committed candidate, run `eas build --platform ios --profile production`.
+  Inspect the matching IPA for iOS SDK and minimum OS, scene manifest, launch
+  storyboard, team and bundle ID, associated domains, Apple Sign In, and push
+  entitlements. Record the source commit and EAS build ID.
+- Upload that build explicitly with
+  `eas submit --platform ios --profile production --id <build-id> --non-interactive`.
+  Check TestFlight processing, internal group access, and a tester install.
+  Use this flow for repeat candidates in the same train. Hold production OTA
+  publishing and App Review submission for release sign-off.
+- On a physical iOS 27 iPhone, test fresh install and in-place update from the
+  published build with a test account. Check Apple and Google sign-in, cold
+  auth-confirmation and password-reset links, cold and warm song/setlist/share
+  links, reminder taps, background session refresh, gestures, picker, and PDF
+  export. Run tuner → pitch pipe → metronome and compare 120 BPM for 60 seconds
+  against a reference. Verify tab navigation on an older supported iPhone and
+  one-, two-, and three-column charts on iPad.
+
+### iPhone Duo and App Store screenshots
+
+Use Device Hub with the Duo runtime. Check outer and inner displays, partially
+folded poses, rotation, and narrow app windows. Check vertical bars, safe areas,
+sheet actions, chart reflow, and whether the current song, setlist edits, and
+reader position survive resize. Xcode 27.2 can return black Duo captures for
+several minutes after boot. Confirm the active display and retry after it settles.
+
+Capture actual Song Viewer, Performer, and Setlists screens with a demo account.
+Export opaque PNGs at native resolution: 1398 × 2034 outer and 2007 × 2853 inner
+in portrait, or the reversed dimensions in landscape. Keep the standard iPhone
+and 13-inch iPad sets. Verify the slots and previews in App Store Connect before
+review.
+
 ## Android R8 (minify + resource shrinking)
 `app.json` → `expo-build-properties` → `android` enables
 `enableMinifyInReleaseBuilds` and `enableShrinkResourcesInReleaseBuilds`. Google

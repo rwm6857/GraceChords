@@ -132,7 +132,7 @@ export function useTuner(options: UseTunerOptions = {}): Tuner {
 
     // 'measurement' disables system input processing (AGC / voice isolation)
     // that would otherwise mangle the tuner's view of the raw signal.
-    AudioManager.setAudioSessionOptions({ iosCategory: 'record', iosMode: 'measurement' })
+    AudioManager.setSystemOptions({ ios: { category: 'record', mode: 'measurement' } })
     await AudioManager.setAudioSessionActivity(true)
 
     const detector = createYinDetector({ sampleRate: ANALYSIS_RATE, windowSize: WINDOW })

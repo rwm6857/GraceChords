@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
   s.author         = 'GraceChords'
   s.homepage       = 'https://gracechords.com'
   s.license        = 'MIT'
-  s.platforms      = { :ios => '15.1' }
+  s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }
   s.static_framework = true
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -86,7 +86,7 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
   // and refocuses, Done/return commits, an empty draft reverts.
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
-  const nameInput = useRef<TextInput>(null)
+  const nameInput = useRef<ComponentRef<typeof TextInput>>(null)
 
   const [chartEntryKey, setChartEntryKey] = useState<string | null>(null)
   const [keyIndex, setKeyIndex] = useState<number | null>(null)

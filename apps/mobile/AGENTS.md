@@ -31,14 +31,15 @@ an authenticated-only route gate.
   hand-drawn or SVG.
 
 ## Stack
-- **Expo SDK 55, pinned.** Bump only with `npx expo install expo@<sdk> --fix`.
-  Expo Router v7, TypeScript, React 19.2, React Native 0.83.
+- **Expo SDK 58, pinned.** Bump only with `npx expo install expo@<sdk> --fix`.
+  Expo Router 58, TypeScript 6, React 19.3, React Native 0.88.
+  Use Node 22.13+ for workspace installs. The native iOS deployment target is 16.4.
 - **CNG:** `ios/` and `android/` are gitignored and never committed (`npx expo prebuild`
   regenerates them). `app.json` + config plugins (`plugins/`) are the source of
   truth for native config.
 - Add deps with `npx expo install <pkg>`. If the Expo API is unreachable, pin the
   version from `node_modules/expo/bundledNativeModules.json` and `npm install`.
-- `@react-native-community/datetimepicker` is pinned **exactly** at the SDK version (`8.6.0`).
+- `@react-native-community/datetimepicker` is pinned **exactly** at the SDK version (`9.2.1`).
 - `expo-image` is the **only** component allowed to render the sprite and mark
   assets (RN `Image` decodes WebP on Android only).
 - **`react-native-svg` is not installed and not needed** — don't add it.
@@ -65,7 +66,7 @@ an authenticated-only route gate.
      sticky resolution still bundles exactly one React (mobile's 19).
   2. **`app.json` schema rejects `newArchEnabled`** — keep it: prebuild still reads
      it, and deleting it drops `RCTNewArchEnabled` from the iOS `Info.plist`.
-  3. **Patch drift within SDK 55** — align with `npx expo install --fix` in its own
+  3. **Patch drift within the current SDK** — align with `npx expo install --fix` in its own
      commit, never inside a release commit.
 
 ## Supabase & data

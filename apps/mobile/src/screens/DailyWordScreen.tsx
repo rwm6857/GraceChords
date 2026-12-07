@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -158,7 +158,7 @@ export default function DailyWordScreen({
   // Refs, not state — writing an offset must never re-render the reading — and
   // deliberately screen-scoped: closing the reader unmounts this and every chip
   // starts at the top again, which is the specified behaviour.
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const scrollOffsets = useRef<Record<string, number>>({})
   // True between a passage change and the moment its saved offset is applied.
   // While it is set, onScroll events belong to the restore (or to the fresh
