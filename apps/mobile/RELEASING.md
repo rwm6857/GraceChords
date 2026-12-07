@@ -65,11 +65,12 @@ reader position survive resize. Xcode 27.2 can return black Duo captures for
 several minutes after boot. Confirm the active display and retry after it settles.
 
 Capture Song Viewer, Setlists, and Performer from one populated demo account.
-Use the same song, set, screen order, and appearance across all four displays.
-Export at native resolution in opaque PNG or JPEG. In portrait, use 1206 × 2622
-for iPhone 18 Pro, 2064 × 2752 for 13-inch iPad Pro, 1398 × 2034 for Duo outer,
-and 2007 × 2853 for Duo inner. Landscape reverses the dimensions. Verify the
-slots and previews in App Store Connect before review.
+Use the same song, set, screen order, and appearance across devices. Export at
+native resolution in opaque PNG or JPEG. In portrait, use 1320 × 2868 for the
+large iPhone slot (iPhone 18 Pro Max), 2064 × 2752 for 13-inch iPad Pro,
+1398 × 2034 for Duo outer, and 2007 × 2853 for Duo inner. The optional medium
+iPhone slot accepts 1206 × 2622 from iPhone 18 Pro. Landscape reverses the
+dimensions. Verify the slots and previews in App Store Connect before review.
 
 ## Android R8 (minify + resource shrinking)
 `app.json` → `expo-build-properties` → `android` enables
