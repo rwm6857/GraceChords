@@ -66,6 +66,7 @@ describe('songCatalog translation linking', () => {
   it('follows the locale until a library language is selected', () => {
     expect(resolveLibrarySongLanguage(['en', 'ko'], '', 'ko-KR')).toBe('ko')
     expect(resolveLibrarySongLanguage(['en', 'ko'], 'en', 'ko-KR')).toBe('en')
+    expect(resolveLibrarySongLanguage(['en', 'ko'], 'es', 'ko-KR')).toBe('ko')
     expect(resolveLibrarySongLanguage(['en', 'ko'], '', 'fr-CA')).toBe('en')
     expect(resolveLibrarySongLanguage(['ko'], '', 'fr-CA')).toBe('ko')
   })

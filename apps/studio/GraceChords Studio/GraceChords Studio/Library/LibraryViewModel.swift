@@ -72,8 +72,8 @@ final class LibraryViewModel: ObservableObject {
 
     var libraryLanguage: String {
         let system = Locale.preferredLanguages.first.map { Locale(identifier: $0) }
-        let preferred = preferredSongLanguage.isEmpty
-            ? (system?.language.languageCode?.identifier ?? "en") : preferredSongLanguage
+        if songLanguages.contains(preferredSongLanguage) { return preferredSongLanguage }
+        let preferred = system?.language.languageCode?.identifier ?? "en"
         if songLanguages.contains(preferred) { return preferred }
         return songLanguages.contains("en") ? "en" : (songLanguages.first ?? "en")
     }

@@ -76,7 +76,9 @@ export function chooseSongChart<T extends ChartIdentity>(
 }
 
 export function resolveLibrarySongLanguage(languages: string[], preference: string | null | undefined, locale: string | undefined) {
-  const preferred = normalizeLanguageCode(preference || locale)
+  const override = preference ? normalizeLanguageCode(preference) : ''
+  if (languages.includes(override)) return override
+  const preferred = normalizeLanguageCode(locale)
   return languages.includes(preferred) ? preferred
     : languages.includes(DEFAULT_SONG_LANGUAGE) ? DEFAULT_SONG_LANGUAGE
     : languages[0] || DEFAULT_SONG_LANGUAGE

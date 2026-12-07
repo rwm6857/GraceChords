@@ -92,7 +92,10 @@ struct SongLibraryView: View {
             }
 
             if model.songLanguages.count > 1 {
-                Picker("Library language", selection: $model.preferredSongLanguage) {
+                Picker("Library language", selection: Binding(
+                    get: { model.songLanguages.contains(model.preferredSongLanguage) ? model.preferredSongLanguage : "" },
+                    set: { model.preferredSongLanguage = $0 }
+                )) {
                     Text("Follow system language").tag("")
                     ForEach(model.songLanguages, id: \.self) { code in
                         Text(SongLanguages.label(code)).tag(code)
