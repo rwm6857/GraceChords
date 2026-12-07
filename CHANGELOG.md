@@ -5,6 +5,23 @@ marketing version (`apps/mobile/app.json`). The website deploys continuously
 from `main`, so its changes are listed under the app release they shipped
 alongside.
 
+## 1.2.1
+
+### iOS and Android app
+
+- **Song translations:** Browse the library in your preferred language and
+  switch between available chart translations in the Song Viewer and setlist
+  builder. In live sessions, followers can choose their own lyrics language.
+- **Setlist Stats:** Shorter sets can now count. The minimum is one minute per
+  song, with a two-minute minimum for the whole set.
+
+### Store release notes ("What's New")
+
+> New: Browse the song library in your preferred language, switch between
+> available chart translations, and follow translated lyrics in live sessions.
+>
+> Setlist Stats now counts shorter practice and worship sets.
+
 ## 1.2.0 — 2026-11-06
 
 Changes since 1.1.3 (released 2026-09-21). 1.1.4 went to TestFlight only.
