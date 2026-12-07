@@ -31,6 +31,8 @@ export function useSongDraft(draftId: string, role: string) {
   const translationSourceSlug = initial?.translationSourceSlug ?? null
   const translationSourceTitle = initial?.translationSourceTitle ?? null
   const publishedSongId = useRef<string | null>(initial?.publishedSongId ?? null)
+  const publishedSongSlug = initial?.publishedSongSlug ?? null
+  const [songGroupId, setSongGroupId] = useState(initial?.songGroupId ?? null)
   const [busy, setBusy] = useState(false)
 
   const errors: SongFormErrors = validateSongForm(form)
@@ -47,12 +49,14 @@ export function useSongDraft(draftId: string, role: string) {
         translationSourceTitle,
         translationSourceSlug,
         publishedSongId: publishedSongId.current,
+        publishedSongSlug,
+        songGroupId,
         form: next,
         status: 'draft',
         updatedAt: '',
       })
     },
-    [draftId, translationSourceSongId, translationSourceTitle, translationSourceSlug],
+    [draftId, translationSourceSongId, translationSourceTitle, translationSourceSlug, publishedSongSlug, songGroupId],
   )
 
   const setField = useCallback(
@@ -127,7 +131,8 @@ export function useSongDraft(draftId: string, role: string) {
     try {
       const { data: userData } = await supabase.auth.getUser()
       const actorId = userData?.user?.id
-      const existing = publishedSongId.current ? { id: publishedSongId.current } : {}
+      const existing = publishedSongId.current
+        ? { id: publishedSongId.current, slug: publishedSongSlug ?? undefined } : {}
       const saved = translationSourceSongId && !publishedSongId.current
       ? await saveSongTranslation(supabase, {
           sourceId: translationSourceSongId,
@@ -152,11 +157,21 @@ export function useSongDraft(draftId: string, role: string) {
         })
       }
       removeDraft(draftId)
+      invalidateSongCatalog()
       return saved
     } finally {
       setBusy(false)
     }
-  }, [draftId, form, hasErrors, role, translationSourceSongId])
+  }, [draftId, form, hasErrors, role, translationSourceSongId, publishedSongSlug])
+
+  async function linkTranslation(sourceId: string | null) {
+    if (!canDirectWrite(role) || !publishedSongId.current) return
+    const saved = await saveSongTranslation(supabase, { sourceId, chartId: publishedSongId.current })
+    setSongGroupId(saved.song_group_id)
+    const local = getDraft(draftId)
+    if (local) upsertDraft({ ...local, songGroupId: saved.song_group_id })
+    invalidateSongCatalog()
+  }
 
   return {
     form,
@@ -169,6 +184,9 @@ export function useSongDraft(draftId: string, role: string) {
     translationSourceTitle,
     translationSourceSlug,
     publishedSongId: publishedSongId.current,
+    publishedSongSlug,
+    songGroupId,
+    linkTranslation,
     saveDraft,
     submitForReview,
     publish,

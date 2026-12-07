@@ -92,24 +92,11 @@ struct SongLibraryView: View {
             }
 
             if model.songLanguages.count > 1 {
-                HStack {
-                    Picker("Chart language", selection: $model.songLanguageFilter) {
-                        Text("All languages").tag("")
-                        ForEach(model.songLanguages, id: \.self) { code in
-                            Text(SongLanguages.label(code)).tag(code)
-                        }
+                Picker("Library language", selection: $model.preferredSongLanguage) {
+                    Text("Follow system language").tag("")
+                    ForEach(model.songLanguages, id: \.self) { code in
+                        Text(SongLanguages.label(code)).tag(code)
                     }
-                    Menu {
-                        Picker("Preferred song language", selection: $model.preferredSongLanguage) {
-                            Text("Follow system language").tag("")
-                            ForEach(SongLanguages.labels.keys.sorted(), id: \.self) { code in
-                                Text(SongLanguages.label(code)).tag(code)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "globe")
-                    }
-                    .accessibilityLabel("Preferred song language")
                 }
             }
 

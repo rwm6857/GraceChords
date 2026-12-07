@@ -17,7 +17,6 @@ import Foundation
 @MainActor
 final class LibraryViewModel: ObservableObject {
     @Published var query = ""
-    @Published var songLanguageFilter = ""
     @Published var preferredSongLanguage = UserDefaults.standard.string(forKey: "preferredSongLanguage") ?? "" {
         didSet { UserDefaults.standard.set(preferredSongLanguage, forKey: "preferredSongLanguage") }
     }
@@ -71,6 +70,14 @@ final class LibraryViewModel: ObservableObject {
         Set(songs.filter { !$0.isDraft }.map(\.languageCode)).sorted()
     }
 
+    var libraryLanguage: String {
+        let system = Locale.preferredLanguages.first.map { Locale(identifier: $0) }
+        let preferred = preferredSongLanguage.isEmpty
+            ? (system?.language.languageCode?.identifier ?? "en") : preferredSongLanguage
+        if songLanguages.contains(preferred) { return preferred }
+        return songLanguages.contains("en") ? "en" : (songLanguages.first ?? "en")
+    }
+
     func languageCount(for song: SongListItem) -> Int {
         guard let groupID = song.songGroupID else { return 1 }
         return songs.filter { !$0.isDraft && $0.songGroupID == groupID }.count
@@ -78,10 +85,9 @@ final class LibraryViewModel: ObservableObject {
 
     private func visibleCharts(_ songs: [SongListItem], ranks: [String: Int] = [:]) -> [SongListItem] {
         let filtered = songs.filter { !$0.isDraft }
-        let preference = preferredSongLanguage.isEmpty ? (Locale.preferredLanguages.first ?? "en") : preferredSongLanguage
-        guard let ids = try? bridge?.catalogChartIDs(filtered, preferred: preference, language: songLanguageFilter, ranks: ranks)
+        guard let ids = try? bridge?.catalogChartIDs(filtered, preferred: libraryLanguage, language: libraryLanguage, ranks: ranks)
         else {
-            return filtered.filter { songLanguageFilter.isEmpty || $0.languageCode == songLanguageFilter }
+            return filtered.filter { $0.languageCode == libraryLanguage }
         }
         let byID = Dictionary(uniqueKeysWithValues: filtered.map { ($0.id, $0) })
         return ids.compactMap { byID[$0] }
@@ -99,7 +105,7 @@ final class LibraryViewModel: ObservableObject {
 
     /// Whether any filter or non-default sort is active, for the toolbar accent.
     var isFilterActive: Bool {
-        sortKey != .title || sortDirection != .ascending || !selectedTags.isEmpty || !songLanguageFilter.isEmpty
+        sortKey != .title || sortDirection != .ascending || !selectedTags.isEmpty
     }
 
     var isSearching: Bool {
@@ -143,7 +149,6 @@ final class LibraryViewModel: ObservableObject {
         sortKey = .title
         sortDirection = .ascending
         selectedTags = []
-        songLanguageFilter = ""
     }
 
     /// Songs matching `query`, ranked exactly as apps/mobile's songMatchRank does:

@@ -1,6 +1,7 @@
 {
   "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
   "allLanguages": "Tüm diller",
+  "libraryLanguage": "Kitaplık dili",
   "preferredLanguage": "Tercih edilen şarkı dili",
   "followApp": "Uygulama dilini izle",
   "chartLanguage": "Nota dili",

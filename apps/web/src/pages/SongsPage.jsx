@@ -7,7 +7,6 @@ import { searchSongs } from '../utils/songs/search'
 // src/data/index.json is deprecated as a songs source; data now comes from Supabase via useSongs.
 import { useSongs, ensureSongContent, songContent } from '../hooks/useSongs'
 import { usePersonalSongs } from '../hooks/usePersonalSongs'
-import { SongLanguagePreference } from '../components/ui/SettingsCluster'
 import { Button, Chip, Input, SongCard } from '../components/ui/layout-kit'
 import { isIncompleteSong } from '../utils/songs/songStatus'
 import { buildTagMap, canonicalizeTags, filterDisplayTags, isHiddenTag, normalizeTagKey, tagLabelFromKey } from '../utils/songs/tags'
@@ -16,7 +15,9 @@ import {
   getLanguageChipLabel,
   chooseSongChart,
   normalizeLanguageCode,
-  readSongLanguagePreference,
+  resolveLibrarySongLanguage,
+  SONG_LANGUAGE_STORAGE_KEY,
+  writeSongLanguagePreference,
 } from '../utils/songs/songCatalog'
 
 const SITE_URL = 'https://gracechords.com'
@@ -43,21 +44,16 @@ export default function Songs(){
     ...catalog.allLanguages,
     ...personalSongs.filter(row => !row.published_song_id).map(row => normalizeLanguageCode(row.language)),
   ])], [catalog.allLanguages, personalSongs])
-  const [searchParams, setSearchParams] = useSearchParams()
-  const selectedLanguage = searchParams.get('lang') || ''
+  const [searchParams] = useSearchParams()
   const [q, setQ] = useState(searchParams.get('q') || '')
-  const [, refreshPreference] = useState(0)
-  useEffect(() => {
-    const refresh = () => refreshPreference(value => value + 1)
-    window.addEventListener('gc-song-language', refresh)
-    return () => window.removeEventListener('gc-song-language', refresh)
-  }, [])
-  const preferredLanguage = readSongLanguagePreference(i18n.resolvedLanguage)
-  function setSelectedLanguage(language) {
-    const next = new URLSearchParams(searchParams)
-    if (language) next.set('lang', language)
-    else next.delete('lang')
-    setSearchParams(next, { replace: true })
+  const [languagePreference, setLanguagePreference] = useState(() => {
+    try { return localStorage.getItem(SONG_LANGUAGE_STORAGE_KEY) || '' } catch { return '' }
+  })
+  const selectedLanguage = resolveLibrarySongLanguage(languageChipCodes, languagePreference, i18n.resolvedLanguage)
+
+  function setLibraryLanguage(language) {
+    setLanguagePreference(language)
+    writeSongLanguagePreference(language)
   }
 
   const tagMap = useMemo(() => buildTagMap(catalog.items), [catalog.items])
@@ -68,7 +64,6 @@ export default function Songs(){
     for (const group of catalog.groups || []) {
       const variants = group.variants.filter(variant => !isIncompleteSong(variant))
       const display = chooseSongChart(variants, {
-        preferred: preferredLanguage,
         language: selectedLanguage,
         rank: variant => q.trim() ? searchSongs([variant], q)[0]?.score ?? Infinity : 0,
       })
@@ -105,7 +100,7 @@ export default function Songs(){
       })
     }
     return out
-  }, [catalog.groups, selectedLanguage, preferredLanguage, tagMap, personalSongs, q])
+  }, [catalog.groups, selectedLanguage, tagMap, personalSongs, q])
 
   const navigationType = useNavigationType()
   const navigationTypeRef = useRef(navigationType)
@@ -371,20 +366,15 @@ export default function Songs(){
         <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap'}}>
           <h1 title={t('songs.titleTooltip')} style={{ marginBottom: 0 }}>{t('songs.title')}</h1>
           {languageChipCodes.length > 1 ? (
-            <div className="tagbar" aria-label={t('songs.languageAria')}>
-              <SongLanguagePreference />
-              {['', ...languageChipCodes].map((code) => (
-                <Chip
-                  key={code}
-                  variant="filter"
-                  selected={selectedLanguage === code}
-                  onClick={() => setSelectedLanguage(code)}
-                  title={t('songs.languageTooltip', { language: code ? getLanguageChipLabel(code) : t('songLanguages:allLanguages') })}
-                >
-                  {code ? getLanguageChipLabel(code) : t('songLanguages:allLanguages')}
-                </Chip>
-              ))}
-            </div>
+            <label className="gc-locale-picker">
+              {t('songLanguages:libraryLanguage')}
+              <select className="gc-locale-picker__select"
+                value={languageChipCodes.includes(languagePreference) ? languagePreference : ''}
+                onChange={event => setLibraryLanguage(event.target.value)}>
+                <option value="">{t('songLanguages:followApp')} · {getLanguageChipLabel(resolveLibrarySongLanguage(languageChipCodes, '', i18n.resolvedLanguage))}</option>
+                {languageChipCodes.map(code => <option key={code} value={code}>{getLanguageChipLabel(code)}</option>)}
+              </select>
+            </label>
           ) : null}
         </div>
 

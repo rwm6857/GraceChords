@@ -1,6 +1,7 @@
 {
   "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
   "allLanguages": "모든 언어",
+  "libraryLanguage": "라이브러리 언어",
   "preferredLanguage": "선호하는 곡 언어",
   "followApp": "앱 언어 따르기",
   "chartLanguage": "악보 언어",

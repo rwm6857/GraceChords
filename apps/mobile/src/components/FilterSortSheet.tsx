@@ -5,7 +5,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
-import { getLanguageChipLabel } from '@gracechords/core'
 import { useTranslation } from 'react-i18next'
 import FormSheetShell from './FormSheetShell'
 import { useFormSheet } from '../lib/formSheetHost'
@@ -44,9 +43,6 @@ type FilterSortProps = {
   onToggleTag: (tag: string) => void
   onReset: () => void
   resultCount: number
-  languages?: string[]
-  language?: string
-  onLanguage?: (language: string) => void
 }
 
 export default function FilterSortSheet(props: FilterSortProps) {
@@ -64,12 +60,9 @@ function FilterSortContent({
   onToggleTag,
   onReset,
   resultCount,
-  languages = [],
-  language = '',
-  onLanguage,
 }: FilterSortProps) {
   const t = useTheme()
-  const { t: tx } = useTranslation(['song', 'common', 'songLanguages'])
+  const { t: tx } = useTranslation(['song', 'common'])
   const { height } = useWindowDimensions()
 
   return (
@@ -81,14 +74,7 @@ function FilterSortContent({
         style={{ flexGrow: 0, maxHeight: Math.round(height * 0.6) }}
         contentContainerStyle={{ padding: t.spacing.lg }}
       >
-        {languages.length > 1 && onLanguage ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm, marginBottom: t.spacing.lg }}>
-            {['', ...languages].map(code => (
-              <Chip key={code} label={code ? getLanguageChipLabel(code) : tx('songLanguages:allLanguages')}
-                selected={language === code} onPress={() => onLanguage(code)} />
-            ))}
-          </View>
-        ) : null}
+
         {/* Sort by */}
         <Text
           style={{

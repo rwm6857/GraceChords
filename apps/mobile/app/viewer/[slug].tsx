@@ -16,9 +16,7 @@ import {
   songRowToForm,
   getLanguageChipLabel,
   canDirectWrite,
-  translationSongForm,
-  fetchSongList,
-  saveSongTranslation,
+  fetchSongBySlug,
   fetchPersonalSongById,
 } from '@gracechords/core'
 import {
@@ -46,7 +44,7 @@ import ViewOptionsSheet, {
 import { capoChipValues } from '../../src/lib/capo'
 import { exportSong } from '../../src/lib/exportSong'
 import { pushSongToTelegram, TELEGRAM_BOT_URL } from '../../src/lib/telegramPush'
-import { invalidateSongCatalog, useSong, usePersonalSong, useSongTranslations } from '../../src/lib/useSong'
+import { useSong, usePersonalSong, useSongTranslations, type SongDetail } from '../../src/lib/useSong'
 import { supabase } from '../../src/lib/supabase'
 import { upsertDraft } from '../../src/lib/drafts/draftsStore'
 import { actionFailureMessage } from '../../src/lib/errors'
@@ -93,12 +91,9 @@ export default function ViewerScreen() {
   const catalog = useSong(isPersonal ? undefined : slug)
   const personal = usePersonalSong(isPersonal ? personalId : undefined)
   const { song, loading, error } = isPersonal ? personal : catalog
-  const [chartLink, setChartLink] = useState<{ id: string; groupId: string | null } | null>(null)
-  const currentGroupId = chartLink?.id === song?.id ? chartLink?.groupId : song?.song_group_id
-  const charts = useSongTranslations(isPersonal ? null : currentGroupId)
-  const [linkChoices, setLinkChoices] = useState<{ id: string; title: string; artist: string | null; language?: string | null }[]>([])
+  const charts = useSongTranslations(isPersonal ? null : song?.song_group_id)
   const { role } = useUserRole()
-  const canTranslate = !isPersonal && canDirectWrite(role)
+  const canEditCatalog = !isPersonal && canDirectWrite(role)
 
   // Record the open for Home's "Continue where you left off" card once the song
   // (with its real title/artist/key) has loaded. Device-local history only.
@@ -150,7 +145,7 @@ export default function ViewerScreen() {
     accidentalTouched.current = true
     setAccidental(v)
   }
-  const [sheet, setSheet] = useState<null | 'options' | 'export' | 'key' | 'language' | 'linkTranslation'>(null)
+  const [sheet, setSheet] = useState<null | 'options' | 'export' | 'key' | 'language'>(null)
   // Header is a floating overlay so the chart runs edge-to-edge; its measured
   // height seeds the chart's top inset, so the first line starts where the
   // header sits and the user can scroll up into that space.
@@ -163,42 +158,7 @@ export default function ViewerScreen() {
   const preferFlat = resolvePreferFlat(accidental)
   const effectiveKey = steps ? transposeSymPrefer(nativeKey, steps, preferFlat) : nativeKey
 
-  async function linkChart(sourceId: string | null) {
-    if (!song || !canTranslate) return
-    try {
-      const saved = await saveSongTranslation(supabase, { sourceId, chartId: song.id })
-      setChartLink({ id: song.id, groupId: saved.song_group_id })
-      invalidateSongCatalog()
-    } catch (error) {
-      Alert.alert(tx('songLanguages:translations'),
-        error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error))
-    }
-  }
-
   function selectChart(value: string) {
-    if (!song) return
-    if (value === 'add-translation') {
-      const draftId = Crypto.randomUUID()
-      upsertDraft({
-        id: draftId, form: translationSongForm(song), status: 'draft', updatedAt: '',
-        translationSourceSongId: song.id, translationSourceTitle: song.title, translationSourceSlug: song.slug,
-      })
-      router.push({ pathname: '/editor/[draftId]', params: { draftId } })
-      return
-    }
-    if (value === 'unlink-translation') {
-      void linkChart(null)
-      return
-    }
-    if (value === 'link-existing') {
-      fetchSongList(supabase, {
-        columns: 'id, title, artist, language, song_group_id', publishedOnly: true,
-      }).then(rows => {
-        setLinkChoices(rows.filter(chart => chart.id !== song.id))
-        setSheet('linkTranslation')
-      }).catch(error => Alert.alert(tx('songLanguages:translations'), String(error.message || error)))
-      return
-    }
     if (value !== slug) {
       router.replace({
         pathname: '/viewer/[slug]',
@@ -308,6 +268,22 @@ export default function ViewerScreen() {
   // seeded/native key the taps started from. Zero/upward → null → no chip.
   const capoValues = effectiveKey ? capoChipValues(delta, effectiveKey, preferFlat, chordStyle) : null
   const capoText = capoValues ? tx('song:viewer.capo', capoValues) : null
+
+  async function openCatalogEditor() {
+    if (!canEditCatalog || !slug) return
+    try {
+      const row: SongDetail | null = await fetchSongBySlug(supabase, slug, { columns: '*' })
+      if (!row) return
+      const draftId = Crypto.randomUUID()
+      upsertDraft({
+        id: draftId, form: songRowToForm(row), status: 'draft', updatedAt: '',
+        publishedSongId: row.id, publishedSongSlug: row.slug, songGroupId: row.song_group_id,
+      })
+      router.push({ pathname: '/editor/[draftId]', params: { draftId } })
+    } catch (error) {
+      Alert.alert(tx('song:viewer.editSong'), actionFailureMessage('Viewer.editCatalog', error, tx))
+    }
+  }
 
   // Open the editor on this personal draft: re-fetch the full row (the viewer
   // detail omits tags/country/etc.), seed a local draft, and push the editor.
@@ -462,6 +438,9 @@ export default function ViewerScreen() {
                 />
               </Pressable>
             ) : null}
+            {canEditCatalog ? (
+              <HeaderIconButton icon="square.and.pencil" label={tx('song:viewer.editSong')} onPress={openCatalogEditor} />
+            ) : null}
             <HeaderIconButton icon="ellipsis" label={tx('song:viewer.viewOptions')} onPress={() => setSheet('options')} />
             <HeaderIconButton
               icon="square.and.arrow.up"
@@ -512,7 +491,7 @@ export default function ViewerScreen() {
               </Text>
             </View>
           ) : null}
-          {song && (charts.length > 1 || canTranslate) ? (
+          {song && charts.length > 1 ? (
             <Pressable accessibilityRole="button" accessibilityLabel={tx('songLanguages:chartLanguage')}
               onPress={() => setSheet('language')}>
               <Text style={{ color: t.colors.textAccent }}>{getLanguageChipLabel(song.language)} ▾</Text>
@@ -618,30 +597,10 @@ export default function ViewerScreen() {
         selectAfterDismiss
         title={tx('songLanguages:chartLanguage')}
         value={slug}
-        options={[
-          ...(charts.length ? charts : song ? [song] : []).map(chart => ({
-            value: chart.slug, label: `${getLanguageChipLabel(chart.language)} · ${chart.title}`,
-          })),
-          ...(canTranslate ? [
-            { value: 'add-translation', label: tx('songLanguages:addTranslation') },
-            currentGroupId
-              ? { value: 'unlink-translation', label: tx('songLanguages:unlink') }
-              : { value: 'link-existing', label: tx('songLanguages:linkExisting') },
-          ] : []),
-        ]}
-        onSelect={selectChart}
-        onClose={() => setSheet(null)}
-      />
-      <OptionSheet
-        visible={sheet === 'linkTranslation'}
-        title={tx('songLanguages:linkExisting')}
-        searchPlaceholder={tx('songLanguages:linkExisting')}
-        value=""
-        options={linkChoices.map(chart => ({
-          value: chart.id,
-          label: [chart.title, chart.artist, getLanguageChipLabel(chart.language)].filter(Boolean).join(' · '),
+        options={charts.map(chart => ({
+          value: chart.slug, label: getLanguageChipLabel(chart.language), subtitle: chart.title,
         }))}
-        onSelect={value => { void linkChart(value) }}
+        onSelect={selectChart}
         onClose={() => setSheet(null)}
       />
       <ViewOptionsSheet

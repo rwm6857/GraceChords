@@ -1,6 +1,4 @@
-import React, { useState } from 'react'
-import { SONG_LANGUAGE_LABELS } from '@gracechords/core'
-import { SONG_LANGUAGE_STORAGE_KEY, writeSongLanguagePreference } from '../../utils/songs/songCatalog'
+import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../hooks/useSettings'
 import { useLocale } from '../../hooks/useLocale'
@@ -86,28 +84,6 @@ export function LocalePicker({ className = '' }) {
         ))}
       </select>
     </div>
-  )
-}
-
-export function SongLanguagePreference() {
-  const { t } = useTranslation('songLanguages')
-  const [value, setValue] = useState(() => {
-    try { return localStorage.getItem(SONG_LANGUAGE_STORAGE_KEY) || '' } catch { return '' }
-  })
-  return (
-    <label>
-      {t('preferredLanguage')}
-      <select className="gc-locale-picker__select" value={value} onChange={event => {
-        setValue(event.target.value)
-        writeSongLanguagePreference(event.target.value)
-        window.dispatchEvent(new Event('gc-song-language'))
-      }}>
-        <option value="">{t('followApp')}</option>
-        {Object.entries(SONG_LANGUAGE_LABELS).map(([code, label]) => (
-          <option key={code} value={code}>{label}</option>
-        ))}
-      </select>
-    </label>
   )
 }
 

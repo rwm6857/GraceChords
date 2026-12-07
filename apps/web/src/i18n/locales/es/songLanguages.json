@@ -1,6 +1,7 @@
 {
   "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
   "allLanguages": "Todos los idiomas",
+  "libraryLanguage": "Idioma de la biblioteca",
   "preferredLanguage": "Idioma preferido de las canciones",
   "followApp": "Usar el idioma de la aplicación",
   "chartLanguage": "Idioma de la partitura",

@@ -78,7 +78,7 @@ describe('translation linking UI behavior', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows translated card title and links to translated id in Songs list', async () => {
+  it('shows only the selected library language and persists changes', async () => {
     render(
       <HelmetProvider>
         <MemoryRouter initialEntries={['/songs']}>
@@ -90,12 +90,15 @@ describe('translation linking UI behavior', () => {
     )
 
     expect(await screen.findByText('Rab Bizi Gönder')).toBeInTheDocument()
-    expect(screen.getByText('Only English')).toBeInTheDocument()
+    expect(screen.queryByText('Only English')).not.toBeInTheDocument()
 
     const translatedLink = screen.getByText('Rab Bizi Gönder').closest('a')
-    const fallbackLink = screen.getByText('Only English').closest('a')
     expect(translatedLink?.getAttribute('href')).toBe('/song/send-us-lord-tr')
-    expect(fallbackLink?.getAttribute('href')).toBe('/song/only-en')
+
+    fireEvent.change(screen.getByDisplayValue('Türkçe'), { target: { value: 'en' } })
+    expect(screen.getByText('Only English').closest('a')?.getAttribute('href')).toBe('/song/only-en')
+    expect(screen.queryByText('Rab Bizi Gönder')).not.toBeInTheDocument()
+    expect(localStorage.getItem('pref:preferredSongLanguage')).toBe('en')
   })
 
   it('switches to linked translation id in SongView when chart language is selected', async () => {

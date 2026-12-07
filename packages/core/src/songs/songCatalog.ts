@@ -74,3 +74,21 @@ export function chooseSongChart<T extends ChartIdentity>(
     .sort((a, b) => (a.rank - b.rank || scoreLanguage(a.row) - scoreLanguage(b.row) ||
       compareSongsByTitle(a.row, b.row) || String(a.row.id).localeCompare(String(b.row.id))))[0]?.row ?? null
 }
+
+export function resolveLibrarySongLanguage(languages: string[], preference: string | null | undefined, locale: string | undefined) {
+  const preferred = normalizeLanguageCode(preference || locale)
+  return languages.includes(preferred) ? preferred
+    : languages.includes(DEFAULT_SONG_LANGUAGE) ? DEFAULT_SONG_LANGUAGE
+    : languages[0] || DEFAULT_SONG_LANGUAGE
+}
+
+export const HANGUL_LIBRARY_INITIALS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ']
+const HANGUL_INITIAL_GROUPS = [...'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ']
+
+export function songLibraryInitial(title: string | null | undefined) {
+  const first = (title || '').trim().normalize('NFC')[0] || ''
+  const hangul = first.charCodeAt(0) - 0xAC00
+  if (hangul >= 0 && hangul < 11172) return HANGUL_INITIAL_GROUPS[Math.floor(hangul / 588)]
+  const latin = first.normalize('NFD')[0]?.toUpperCase() || ''
+  return /^[A-Z]$/.test(latin) ? latin : '#'
+}

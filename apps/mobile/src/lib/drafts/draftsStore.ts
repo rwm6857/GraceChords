@@ -23,6 +23,8 @@ export type SongDraft = {
   translationSourceSlug?: string | null
   /** Published song id once this draft has been published. */
   publishedSongId?: string | null
+  publishedSongSlug?: string | null
+  songGroupId?: string | null
   form: SongForm
   status: DraftStatus
   updatedAt: string

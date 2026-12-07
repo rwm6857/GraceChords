@@ -1,6 +1,6 @@
 import { DEFAULT_SONG_LANGUAGE, normalizeLanguageCode } from '@gracechords/core/songs/songCatalog'
 export {
-  chooseSongChart, getLanguageChipLabel, normalizeLanguageCode,
+  chooseSongChart, getLanguageChipLabel, normalizeLanguageCode, resolveLibrarySongLanguage,
 } from '@gracechords/core/songs/songCatalog'
 export * from '@gracechords/core/songs/legacySongCatalog'
 

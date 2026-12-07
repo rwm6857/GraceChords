@@ -18,9 +18,11 @@ export const ALPHABET = [
 export default function AlphaScrubber({
   present,
   onSelect,
+  alphabet = ALPHABET,
 }: {
   present: Set<string>
   onSelect: (letter: string) => void
+  alphabet?: readonly string[]
 }) {
   const t = useTheme()
 
@@ -28,6 +30,8 @@ export default function AlphaScrubber({
   const heightRef = useRef(0)
   const presentRef = useRef(present)
   presentRef.current = present
+  const alphabetRef = useRef(alphabet)
+  alphabetRef.current = alphabet
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
   const lastLetter = useRef<string | null>(null)
@@ -37,12 +41,13 @@ export default function AlphaScrubber({
     const h = heightRef.current
     if (h <= 0) return null
     const clamped = Math.max(0, Math.min(h - 0.001, y))
-    const idx = Math.min(ALPHABET.length - 1, Math.floor((clamped / h) * ALPHABET.length))
-    for (let d = 0; d < ALPHABET.length; d++) {
+    const letters = alphabetRef.current
+    const idx = Math.min(letters.length - 1, Math.floor((clamped / h) * letters.length))
+    for (let d = 0; d < letters.length; d++) {
       const hi = idx + d
       const lo = idx - d
-      if (hi < ALPHABET.length && presentRef.current.has(ALPHABET[hi])) return ALPHABET[hi]
-      if (lo >= 0 && presentRef.current.has(ALPHABET[lo])) return ALPHABET[lo]
+      if (hi < letters.length && presentRef.current.has(letters[hi])) return letters[hi]
+      if (lo >= 0 && presentRef.current.has(letters[lo])) return letters[lo]
     }
     return null
   }
@@ -95,7 +100,7 @@ export default function AlphaScrubber({
         style={{ paddingHorizontal: 3 }}
       >
         <View pointerEvents="none">
-          {ALPHABET.map((letter) => {
+          {alphabet.map((letter) => {
             const active = present.has(letter)
             return (
               <Text

@@ -6,6 +6,7 @@ import {
   normalizeSongEntry,
   resolveGroupEntry,
 } from '../songCatalog'
+import { resolveLibrarySongLanguage, songLibraryInitial } from '@gracechords/core/songs/songCatalog'
 
 describe('songCatalog translation linking', () => {
   it('groups songs by songId and resolves variants by selected language', () => {
@@ -60,6 +61,21 @@ describe('songCatalog translation linking', () => {
     expect(chooseSongChart(charts, { language: 'ko', preferred: 'es' }).id).toBe('chart-ko')
     expect(chooseSongChart(charts, { language: 'fr' })).toBeNull()
     expect(catalog.byId.get('one-off-ko').language).toBe('ko')
+  })
+
+  it('follows the locale until a library language is selected', () => {
+    expect(resolveLibrarySongLanguage(['en', 'ko'], '', 'ko-KR')).toBe('ko')
+    expect(resolveLibrarySongLanguage(['en', 'ko'], 'en', 'ko-KR')).toBe('en')
+    expect(resolveLibrarySongLanguage(['en', 'ko'], '', 'fr-CA')).toBe('en')
+    expect(resolveLibrarySongLanguage(['ko'], '', 'fr-CA')).toBe('ko')
+  })
+
+  it('indexes Hangul titles by leading consonant and folds Latin accents', () => {
+    expect(songLibraryInitial('길 위의 빛')).toBe('ㄱ')
+    expect(songLibraryInitial('아침의 은혜'.normalize('NFD'))).toBe('ㅇ')
+    expect(songLibraryInitial('꽃')).toBe('ㄱ')
+    expect(songLibraryInitial('Éternel')).toBe('E')
+    expect(songLibraryInitial('10,000 Reasons')).toBe('#')
   })
 
   it('defaults language to english when untagged', () => {

@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider'
 type OptionSheetProps<T extends string> = {
   visible: boolean
   title: string
-  options: { value: T; label: string }[]
+  options: { value: T; label: string; subtitle?: string }[]
   value: T
   onSelect: (v: T) => void
   onClose: () => void
@@ -42,7 +42,7 @@ function OptionSheetContent<T extends string>({
   const [search, setSearch] = useState('')
   const query = search.trim().normalize('NFC').toLowerCase()
   const visibleOptions = searchPlaceholder
-    ? options.filter(option => query && option.label.normalize('NFC').toLowerCase().includes(query)).slice(0, 35)
+    ? options.filter(option => query && (`${option.label} ${option.subtitle ?? ''}`).normalize('NFC').toLowerCase().includes(query)).slice(0, 35)
     : options
   return (
     <FormSheetShell title={title} onAction={onClose}>
@@ -64,8 +64,10 @@ function OptionSheetContent<T extends string>({
           <ListRow
             key={o.value}
             title={o.label}
+            subtitle={o.subtitle}
+            selected={o.value === value}
             isLast={i === visibleOptions.length - 1}
-            accessibilityLabel={o.label}
+            accessibilityLabel={[o.label, o.subtitle].filter(Boolean).join(', ')}
             onPress={() => {
               onSelect(o.value)
               onClose()

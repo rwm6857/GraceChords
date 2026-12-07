@@ -13,10 +13,14 @@ export default function Chip({
   label,
   selected = false,
   onPress,
+  accessibilityLabel,
+  dropdown = false,
 }: {
   label: string
   selected?: boolean
   onPress?: () => void
+  accessibilityLabel?: string
+  dropdown?: boolean
 }) {
   const t = useTheme()
   const { differentiateWithoutColor } = useAccessibilityFlags()
@@ -25,11 +29,12 @@ export default function Chip({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={dropdown ? undefined : { selected }}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: showCue ? t.spacing.xs : 0,
+        gap: showCue || dropdown ? t.spacing.xs : 0,
         paddingVertical: t.spacing.sm,
         paddingHorizontal: t.spacing.lg,
         borderRadius: t.radii.pill,
@@ -52,6 +57,7 @@ export default function Chip({
       >
         {label}
       </Text>
+      {dropdown ? <SymbolIcon name="chevron.down" size={11} color={t.colors.sec} /> : null}
     </Pressable>
   )
 }

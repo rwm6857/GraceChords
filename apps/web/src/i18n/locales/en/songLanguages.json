@@ -1,6 +1,7 @@
 {
   "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
   "allLanguages": "All languages",
+  "libraryLanguage": "Library language",
   "preferredLanguage": "Preferred song language",
   "followApp": "Follow app language",
   "chartLanguage": "Chart language",
