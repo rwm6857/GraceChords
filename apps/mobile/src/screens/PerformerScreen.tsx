@@ -4,11 +4,15 @@ import {
   Alert,
   Animated as RNAnimated,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
   View,
+  type ViewProps,
 } from 'react-native'
+import { useIsFocused } from '@react-navigation/native'
+import { requireNativeView, requireOptionalNativeModule } from 'expo'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -66,6 +70,12 @@ import {
 
 const TRANSPOSE_BAR_CLEARANCE = 120
 const SWIPE_THRESHOLD = 50
+const PerformerKeyboard =
+  Platform.OS === 'ios' && requireOptionalNativeModule('PerformerKeyboard')
+    ? requireNativeView<ViewProps & {
+        onNavigate: (event: { nativeEvent: { direction: 'previous' | 'next' } }) => void
+      }>('PerformerKeyboard')
+    : null
 
 // Setlist Viewer / Performer Mode: runs the set one song at a time. Reuses the
 // Song Viewer's chart + transpose + view-options pieces (transpose is
@@ -76,6 +86,7 @@ export default function PerformerScreen({ setlistId, autoLive = false }: { setli
   const t = useTheme()
   const { t: tx } = useTranslation(['setlist', 'song', 'export', 'errors', 'common'])
   const router = useRouter()
+  const isFocused = useIsFocused()
 
   // Read-only reuse of the builder hook for the ordered entries + song
   // metadata. We never mutate here, so its autosave stays idle.
@@ -447,6 +458,17 @@ export default function PerformerScreen({ setlistId, autoLive = false }: { setli
 
   return (
     <Screen edges={['top', 'left', 'right', 'bottom']}>
+      {PerformerKeyboard && isFocused && sheet === null && !setLoading && count > 1 ? (
+        <PerformerKeyboard
+          pointerEvents="none"
+          accessible={false}
+          style={{ position: 'absolute', width: 0, height: 0 }}
+          onNavigate={({ nativeEvent }) => {
+            if (nativeEvent.direction === 'previous') goPrev()
+            else goNext()
+          }}
+        />
+      ) : null}
       {/* Header — floating overlay so the chart runs edge-to-edge; auto-hides
           with the rest of the chrome. */}
       <RNAnimated.View
