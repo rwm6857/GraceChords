@@ -78,7 +78,7 @@ export default function ProfilePage() {
     setSaving(true)
     const { error } = await supabase
       .from('users')
-      .update({ display_name: displayName })
+      .update({ display_name: displayName.trim() })
       .eq('id', session.user.id)
     if (error) showToast(t('saveFailed'))
     else {
@@ -299,6 +299,7 @@ export default function ProfilePage() {
             id="displayName"
             type="text"
             value={displayName}
+            maxLength={100}
             onChange={e => setDisplayName(e.target.value)}
           />
         </div>

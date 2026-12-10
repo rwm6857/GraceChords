@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -39,6 +40,7 @@ import { useTheme } from '../theme/ThemeProvider'
 import { useSongDraft } from '../lib/useSongDraft'
 import { supabase } from '../lib/supabase'
 import { useUserRole } from '../lib/useUserRole'
+import { actionFailureMessage } from '../lib/errors'
 
 // Mobile song editor at parity with the web editor: metadata fields + a ChordPro
 // body with chord/section insert bars (both driven by the shared core helpers,
@@ -50,6 +52,7 @@ export default function SongEditorScreen() {
   const { t: tx } = useTranslation(['songLanguages', 'common'])
   const { draftId } = useLocalSearchParams<{ draftId: string }>()
   const { role } = useUserRole()
+  const { t: tx } = useTranslation('errors')
   const draft = useSongDraft(draftId as string, role)
   const { form, setField, errors, hasErrors, busy, canPublish } = draft
 
@@ -151,7 +154,7 @@ export default function SongEditorScreen() {
       Alert.alert('Done', successMsg)
       router.back()
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : String(err))
+      Alert.alert('Error', actionFailureMessage('SongEditorScreen.run', err, tx))
     }
   }
 

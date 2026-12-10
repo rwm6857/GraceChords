@@ -79,7 +79,8 @@ export async function onRequest(context) {
     // registrar falls back to Helvetica/Courier if the R2 binding is absent.
     pdf = await renderSingleSongPdfBuffer(renderable, { registerFonts: makeFontRegistrar(env) })
   } catch (err) {
-    return jsonError(`Render failed: ${err?.message || err}`, 500)
+    console.error('export render failed', err?.message || err)
+    return jsonError('Render failed', 500)
   }
 
   const base = `${found.song.slug || found.song.id}${key ? `-${key}` : ''}`

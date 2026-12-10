@@ -126,7 +126,7 @@ export async function createSetlist(client, opts = {}) {
 
   const row = {
     owner_id: user.id,
-    name: (opts.name || '').trim() || 'New Setlist',
+    name: (opts.name || '').trim().slice(0, 200) || 'New Setlist',
     service_date: opts.serviceDate || null,
     team_id: null,
     edit_mode: 'suggest',
@@ -155,7 +155,7 @@ export async function updateSetlist(client, setlistId, input = {}) {
   const { error: updateError } = await client
     .from('setlists')
     .update({
-      name: (input.name || '').trim() || 'Untitled Set',
+      name: (input.name || '').trim().slice(0, 200) || 'Untitled Set',
       service_date: input.serviceDate || null,
     })
     .eq('id', setlistId)
