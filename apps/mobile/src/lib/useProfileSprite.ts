@@ -1,5 +1,4 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { ImageSourcePropType } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { supabase } from './supabase'
 import { useCurrentUserState } from './currentUser'
@@ -9,7 +8,7 @@ import {
   readCachedSprite,
   writeCachedSprite,
 } from './profile'
-import { SPRITE_SOURCES, type SpriteId } from './sprites'
+import { SPRITE_SOURCES, type SpriteId, type SpriteSource } from './sprites'
 
 // The current user's chosen sprite, resolved to a static image source. Backed by
 // a tiny in-memory store so a save (setLocalSprite) updates every consumer at
@@ -53,7 +52,7 @@ export function setLocalSprite(id: SpriteId | null): void {
   emit()
 }
 
-export function useProfileSprite(): { spriteId: SpriteId | null; source: ImageSourcePropType | null } {
+export function useProfileSprite(): { spriteId: SpriteId | null; source: SpriteSource | null } {
   const { user, resolved } = useCurrentUserState()
   const spriteId = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 

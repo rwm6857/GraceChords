@@ -11,9 +11,8 @@ import {
   View,
   type ViewProps,
 } from 'react-native'
-import { useIsFocused } from '@react-navigation/native'
 import { requireNativeView, requireOptionalNativeModule } from 'expo'
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -159,7 +158,7 @@ export default function PerformerScreen({ setlistId, autoLive = false }: { setli
   const [sheet, setSheet] = useState<null | 'options' | 'share'>(null)
   // Floating-overlay header height → chart top inset (edge-to-edge).
   const [headerH, setHeaderH] = useState(0)
-  const [chartAreaH, setChartAreaH] = useState(0)
+  const [chartArea, setChartArea] = useState({ width: 0, height: 0 })
 
   const nativeKey = doc?.meta?.key || entry?.song.default_key || ''
   const targetKey = entryKeys[index] || nativeKey
@@ -249,7 +248,7 @@ export default function PerformerScreen({ setlistId, autoLive = false }: { setli
   // session-wide here, not per song: the whole point is that a set plays
   // through without the layout changing under the performer.
   const autoFit = useChartAutoFit({
-    chartAreaH,
+    chartArea,
     headerH,
     horizontalPadding: t.spacing.lg,
     columnGap: t.spacing.lg,
@@ -640,7 +639,7 @@ export default function PerformerScreen({ setlistId, autoLive = false }: { setli
         <GestureDetector gesture={chartGesture}>
           <Animated.View
             style={[{ flex: 1 }, chartAnim]}
-            onLayout={(e) => setChartAreaH(e.nativeEvent.layout.height)}
+            onLayout={(e) => setChartArea(e.nativeEvent.layout)}
           >
             {doc ? (
               <ScrollView

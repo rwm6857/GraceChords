@@ -57,11 +57,13 @@ export function usePitchPipe(): PitchPipe {
 
   const play = useCallback(
     (noteIndex: number, octave: number) => {
-      AudioManager.setAudioSessionOptions({
-        iosCategory: 'playback',
-        iosMode: 'default',
-        iosOptions: ['mixWithOthers'],
-        iosAllowHaptics: true,
+      AudioManager.setSystemOptions({
+        ios: {
+          category: 'playback',
+          mode: 'default',
+          options: ['mixWithOthers'],
+          allowHaptics: true,
+        },
       })
       AudioManager.setAudioSessionActivity(true).catch(() => {})
       let ctx = ctxRef.current

@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import ConstrainedContent from '../components/ConstrainedContent'
+import Screen from '../components/Screen'
 import HeroOverscrollFill from '../components/HeroOverscrollFill'
 import SymbolIcon from '../components/SymbolIcon'
 import DailyWordCard from '../components/home/DailyWordCard'
@@ -350,7 +351,7 @@ export default function HomeScreen() {
   )
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.colors.bg }}>
+    <Screen edges={['left', 'right']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         // Clear the floating native tab bar (insets.bottom includes its height
@@ -548,6 +549,6 @@ export default function HomeScreen() {
           </View>
         )}
       </ScrollView>
-    </View>
+    </Screen>
   )
 }

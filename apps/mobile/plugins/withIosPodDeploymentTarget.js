@@ -17,15 +17,13 @@
 // before it starts. This is Xcode-version-driven, not branch-driven: EAS pins
 // an older Xcode, which is why CI and release builds never saw it.
 //
-// This raises those stragglers to 15.1 — the app's own deployment target, and
-// the minimum Expo SDK 55 declares (expo/Expo.podspec: :ios => '15.1'). It is
-// deliberately NOT a bump to 16.0: nothing here needs 16, and raising the app
-// target would drop iOS 15 devices that Expo still supports. The one thing that
-// did need 16 was expo-router's unguarded UIMenuElement.subtitle, which is
-// handled separately and correctly by apps/mobile/patches/expo-router+*.patch
-// (it adds the missing `#available(iOS 16.0, *)` guards). Both are required:
-// this plugin alone leaves expo-router failing, the patch alone leaves these
-// nine pods failing.
+// This raises those stragglers to 16.4: the app's own deployment target, and
+// the minimum Expo has declared since SDK 56 (expo/Expo.podspec:
+// :ios => '16.4'). It used to be 15.1 on SDK 55. That floor also needed an
+// expo-router patch guarding UIMenuElement.subtitle (iOS 16+), and at 16.4 the
+// patch is no longer needed, so it was deleted in the SDK 58 upgrade. Keep this
+// value in step with Expo's floor. Raising pods above it buys nothing, and a pod
+// left below it fails the build under Xcode 27.
 //
 // ios/ is gitignored and Continuous-Native-Generation regenerated, so editing
 // the Podfile by hand disappears on any clean prebuild, fresh clone, or CI run.
@@ -43,7 +41,7 @@ const fs = require('fs')
 const path = require('path')
 
 const MARKER = '# gracechords: raise stale pod deployment targets'
-const MIN_TARGET = '15.1'
+const MIN_TARGET = '16.4'
 
 const BLOCK = `
     ${MARKER}

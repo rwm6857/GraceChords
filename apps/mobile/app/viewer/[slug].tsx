@@ -152,7 +152,7 @@ export default function ViewerScreen() {
   // height seeds the chart's top inset, so the first line starts where the
   // header sits and the user can scroll up into that space.
   const [headerH, setHeaderH] = useState(0)
-  const [chartAreaH, setChartAreaH] = useState(0)
+  const [chartArea, setChartArea] = useState({ width: 0, height: 0 })
 
   const nativeKey = doc?.meta?.key || song?.default_key || songKey || ''
   const seedSteps = initialKey ? stepsBetween(nativeKey, initialKey) : 0
@@ -234,7 +234,7 @@ export default function ViewerScreen() {
 
   // Column ceiling + auto-fit font, shared with the Setlist Performer.
   const autoFit = useChartAutoFit({
-    chartAreaH,
+    chartArea,
     headerH,
     horizontalPadding: t.spacing.lg,
     columnGap: t.spacing.lg,
@@ -558,7 +558,7 @@ export default function ViewerScreen() {
           </Text>
         </View>
       ) : doc ? (
-        <View style={{ flex: 1 }} onLayout={(e) => setChartAreaH(e.nativeEvent.layout.height)}>
+        <View style={{ flex: 1 }} onLayout={(e) => setChartArea(e.nativeEvent.layout)}>
           <GestureDetector gesture={tapReveal}>
             <ScrollView
               style={{ flex: 1 }}
