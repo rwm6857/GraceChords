@@ -15,9 +15,6 @@ import { transposeSymPrefer } from '../utils/chordpro'
 import { decodeSet } from '../utils/setlists/setcode'
 import { effectiveEntryKey } from '../utils/setlists/entries'
 import { filterByTag, pickManyRandom, pickRandom } from '../utils/songs/quickActions'
-import {
-  resolveInitialSongLanguage,
-} from '../utils/songs/songCatalog'
 import PageContainer from '../components/layout/PageContainer'
 import '../styles/setlist-workspace.css'
 import { Button, Toolbar } from '../components/ui/layout-kit'
@@ -106,9 +103,6 @@ export default function SetlistWorkspacePage() {
       return false
     }
   })
-  const [language, setLanguage] = useState(() =>
-    resolveInitialSongLanguage(catalog.translationLanguages || catalog.allLanguages)
-  )
   const [railsHidden, setRailsHidden] = useState({ setlists: false, library: false })
   const [mobileTab, setMobileTab] = useState('current')
   const [verseOpen, setVerseOpen] = useState(false)
@@ -592,10 +586,6 @@ export default function SetlistWorkspacePage() {
       onQuery={setQuery}
       communityOnly={communityOnly}
       onCommunityOnly={setCommunityOnly}
-      language={language}
-      onLanguage={(code) => {
-        setLanguage(code)
-      }}
       selectedIds={selectedIds}
       onToggle={controller.toggleSong}
       searchRef={searchRef}

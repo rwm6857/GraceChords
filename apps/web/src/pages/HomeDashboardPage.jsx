@@ -11,11 +11,10 @@ import { isIncompleteSong } from '../utils/songs/songStatus'
 import { buildTagMap, canonicalizeTags } from '../utils/songs/tags'
 import {
   buildSongCatalog,
-  hasGroupLanguage,
   resolveGroupEntry,
   resolveInitialSongLanguage,
 } from '../utils/songs/songCatalog'
-import { searchSongs } from '../utils/songs/search'
+import { searchSongGroups } from '../utils/songs/search'
 
 // Each variant's `w` descriptor comes from its filename, so the srcset can never
 // drift from the real pixel width. vite.config.js preloads the dark set the same way.
@@ -42,10 +41,11 @@ const OG_IMAGE_URL = `${SITE_URL}/favicon.ico`
 const MAX_SUGGESTIONS = 5
 
 export default function HomeDashboard(){
-  const { t } = useTranslation('home')
+  const { t, i18n } = useTranslation('home')
   const navigate = useNavigate()
   const [songLanguage] = useState(() => resolveInitialSongLanguage())
   const [items, setItems] = useState([])
+  const [searchGroups, setSearchGroups] = useState([])
   const [query, setQuery] = useState('')
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -62,10 +62,9 @@ export default function HomeDashboard(){
   const trimmed = query.trim()
   const suggestions = useMemo(() => {
     if (!trimmed) return []
-    return searchSongs(items, trimmed)
+    return searchSongGroups(searchGroups, trimmed, { preferred: i18n.resolvedLanguage, include: chart => !isIncompleteSong(chart) })
       .slice(0, MAX_SUGGESTIONS)
-      .map(r => r.item)
-  }, [items, trimmed])
+  }, [searchGroups, trimmed, i18n.resolvedLanguage])
 
   useEffect(() => {
     if (!showSuggestions) setActiveIndex(-1)
@@ -165,15 +164,6 @@ export default function HomeDashboard(){
     try { window.open('https://github.com/rwm6857/GraceChords', '_blank', 'noopener,noreferrer') } catch {}
   }
 
-  function findExactMatch(term){
-    const q = term.trim().toLowerCase()
-    if (!q) return null
-    return items.find((s) =>
-      String(s.title || '').toLowerCase() === q ||
-      (s.searchTitles || []).some((t) => String(t || '').toLowerCase() === q)
-    ) || null
-  }
-
   function handleSubmit(){
     const val = trimmed
     if (!val) {
@@ -181,12 +171,12 @@ export default function HomeDashboard(){
       setShowSuggestions(false)
       return
     }
-    const exact = findExactMatch(val)
-    if (exact) {
-      handleNavigateToSong(exact.id)
+    const match = suggestions[0]
+    if (match?.score === -1) {
+      handleNavigateToSong(match.chart.id)
       return
     }
-    navigate(`/songs?q=${encodeURIComponent(val)}`)
+    navigate(`/songs?q=${encodeURIComponent(val)}&language=all`)
     setShowSuggestions(false)
   }
 
@@ -207,7 +197,7 @@ export default function HomeDashboard(){
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if (activeIndex >= 0 && activeIndex < suggestions.length) {
-        handleNavigateToSong(suggestions[activeIndex].id)
+        handleNavigateToSong(suggestions[activeIndex].chart.id)
       } else {
         handleSubmit()
       }
@@ -255,13 +245,7 @@ export default function HomeDashboard(){
             if (!fallback) continue
             display = fallback
           }
-          displayItems.push({
-            ...display,
-            hasSelectedLanguage: hasGroupLanguage(group, prefLang),
-            searchTitles: group.variants.map((v) => v.title || '').filter(Boolean),
-            searchAuthors: Array.from(new Set(group.variants.flatMap((v) => v.authors || []))),
-            searchTags: Array.from(new Set(group.variants.flatMap((v) => v.tags || []))),
-          })
+          displayItems.push(display)
         }
 
         const tagMap = buildTagMap(displayItems)
@@ -272,6 +256,7 @@ export default function HomeDashboard(){
         const normalizedItems = displayItems.map(normalizeSong)
 
         setItems(normalizedItems)
+        setSearchGroups(catalog.groups)
         const songsSorted = normalizedItems
           .map((s) => {
             const addedRaw = s.addedAt || s.added
@@ -362,7 +347,7 @@ export default function HomeDashboard(){
                   role="listbox"
                   className="home-hero__suggestions"
                 >
-                  {suggestions.map((s, i) => (
+                  {suggestions.map(({ chart: s }, i) => (
                     <li
                       key={s.id}
                       id={`home-sugg-${i}`}

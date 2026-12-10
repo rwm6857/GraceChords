@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
-import { fetchSongList, getLanguageChipLabel } from '@gracechords/core'
+import { useTranslation } from 'react-i18next'
+import { fetchSongList, getLanguageChipLabel, songSearchIncludes, songSearchLanguagePriority } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { useRole } from '../../hooks/useRole'
 import SuggestionReviewPanel from '../../components/editor/SuggestionReviewPanel'
@@ -10,6 +11,7 @@ import { ChevronRightIcon } from '../../components/Icons'
 import '../../styles/mobile-editor.css'
 
 export default function MobilePortalPage() {
+  const { i18n } = useTranslation()
   const { songs: publishedSongs } = useSongs()
   const { isAtLeast } = useRole()
   const editor = isAtLeast('editor')
@@ -33,15 +35,16 @@ export default function MobilePortalPage() {
 
   const filtered = useMemo(() => {
     if (!songs) return []
-    const q = search.trim().toLowerCase()
+    const q = search.trim()
+    const languageRank = songSearchLanguagePriority(q, i18n.resolvedLanguage)
     const list = q
       ? songs.filter(s =>
-          s.title?.toLowerCase().includes(q) ||
-          (s.authors || []).join(' ').toLowerCase().includes(q)
-        )
+          songSearchIncludes(s.title || '', q, s.language) ||
+          songSearchIncludes((s.authors || []).join(' '), q, s.language)
+        ).sort((a, b) => languageRank(a.language) - languageRank(b.language))
       : songs
     return list.slice(0, 150)
-  }, [songs, search])
+  }, [songs, search, i18n.resolvedLanguage])
 
   return (
     <div className="gc-me-portal">

@@ -34,6 +34,30 @@ export function getLanguageChipLabel(code: unknown) {
   return SONG_LANGUAGE_LABELS[key as keyof typeof SONG_LANGUAGE_LABELS] || key.toUpperCase()
 }
 
+export function songSearchText(value: string, language?: string | null) {
+  const text = value.normalize('NFC')
+  return (language === 'tr' ? text.toLocaleLowerCase('tr') : text.toLowerCase()).normalize('NFC')
+}
+
+export function songSearchIncludes(value: string, query: string, language?: string | null) {
+  return songSearchText(value).includes(songSearchText(query))
+    || (language === 'tr' && songSearchText(value, 'tr').includes(songSearchText(query, 'tr')))
+}
+
+export function songSearchLanguagePriority(query: string, preferred: string | null | undefined) {
+  const text = query.normalize('NFC')
+  const local = normalizeLanguageCode(preferred)
+  const inferred = /\p{Script=Hangul}/u.test(text) ? 'ko'
+    : /\p{Script=Arabic}/u.test(text) ? 'ar'
+    : /[ĞğİıŞş]/u.test(text) ? 'tr'
+    : /[Ññ¿¡]/u.test(text) ? 'es'
+    : local
+  return (language: string | null | undefined) => {
+    const code = normalizeLanguageCode(language)
+    return code === inferred ? 0 : code === local ? 1 : 2
+  }
+}
+
 type ChartIdentity = {
   id: string
   title?: string

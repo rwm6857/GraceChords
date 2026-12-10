@@ -209,12 +209,12 @@ struct ManageSongsView: View {
     }
 
     private var filtered: [SongListItem] {
-        let trimmed = query.trimmed.lowercased()
+        let trimmed = query.trimmed
         guard !trimmed.isEmpty else { return library.songs }
         return library.songs.filter { song in
-            song.title.lowercased().contains(trimmed)
-                || (song.artist ?? "").lowercased().contains(trimmed)
-                || (song.tags ?? []).contains { $0.lowercased().contains(trimmed) }
+            ([song.title, song.artist ?? ""] + (song.tags ?? [])).contains {
+                SongLanguages.matchesSearch($0, query: trimmed, language: song.languageCode)
+            }
         }
     }
 
@@ -270,8 +270,9 @@ struct ManageSongsView: View {
                     TextField("Search titles and artists", text: $translationQuery)
                     List(library.songs.filter { chart in
                         chart.id != editor.songID && !translationQuery.trimmed.isEmpty &&
-                        (chart.title.localizedCaseInsensitiveContains(translationQuery.trimmed) ||
-                         chart.artist?.localizedCaseInsensitiveContains(translationQuery.trimmed) == true)
+                        [chart.title, chart.artist ?? ""].contains {
+                            SongLanguages.matchesSearch($0, query: translationQuery.trimmed, language: chart.languageCode)
+                        }
                     }) { chart in
                         Button("\(chart.title) · \(SongLanguages.label(chart.language))") {
                             showsTranslationLink = false

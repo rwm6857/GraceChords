@@ -55,7 +55,7 @@ export default function SongEditorScreen() {
 
   const { song: catalogChart } = useSong(draft.publishedSongSlug ?? undefined)
   const relatedCharts = useSongTranslations(draft.songGroupId)
-  const [linkChoices, setLinkChoices] = useState<{ value: string; label: string; subtitle?: string }[]>([])
+  const [linkChoices, setLinkChoices] = useState<{ value: string; label: string; subtitle?: string; language?: string | null }[]>([])
   const [linkPickerOpen, setLinkPickerOpen] = useState(false)
   const [linkBusy, setLinkBusy] = useState(false)
   const manageTranslations = canPublish && Boolean(draft.publishedSongId && draft.publishedSongSlug)
@@ -76,7 +76,7 @@ export default function SongEditorScreen() {
     try {
       const rows = await fetchSongList(supabase, { columns: 'id,title,artist,language', publishedOnly: true })
       setLinkChoices(rows.filter(chart => chart.id !== draft.publishedSongId).map(chart => ({
-        value: chart.id, label: chart.title,
+        value: chart.id, label: chart.title, language: chart.language,
         subtitle: [chart.artist, getLanguageChipLabel(chart.language)].filter(Boolean).join(' · '),
       })))
       setLinkPickerOpen(true)

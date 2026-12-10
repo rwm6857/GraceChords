@@ -7,7 +7,8 @@ import ListRow from '../ListRow'
 import SymbolIcon from '../SymbolIcon'
 import { useTheme } from '../../theme/ThemeProvider'
 import { useKeyboardHeight } from '../../lib/useKeyboardHeight'
-import { songPickerGroups } from '../../lib/songSearch'
+import { songPickerGroups, songPickerLanguages } from '../../lib/songSearch'
+import SongPickerLanguages from './SongPickerLanguages'
 import { useAppDefaults } from '../../lib/defaults'
 import type { Song } from '../../lib/useSongList'
 
@@ -32,14 +33,17 @@ export default function LibraryPane({
   const t = useTheme()
   const { t: tx, i18n } = useTranslation(['setlist', 'common', 'songLanguages'])
   const { songLanguage } = useAppDefaults()
-  const preferred = songLanguage || i18n.resolvedLanguage
   const [expanded, setExpanded] = useState<string | null>(null)
   const insets = useSafeAreaInsets()
   const keyboardHeight = useKeyboardHeight()
   const [query, setQuery] = useState('')
 
-  const trimmed = query.trim().toLowerCase()
-  const results = useMemo(() => songPickerGroups(songs, trimmed, preferred), [songs, trimmed, preferred])
+  const [languageFilter, setLanguageFilter] = useState('')
+  const languages = useMemo(() => songPickerLanguages(songs), [songs])
+  const language = languages.includes(languageFilter) ? languageFilter : ''
+  const trimmed = query.trim()
+  const preferred = trimmed ? i18n.resolvedLanguage : songLanguage || i18n.resolvedLanguage
+  const results = useMemo(() => songPickerGroups(songs, trimmed, preferred, language), [songs, trimmed, preferred, language])
 
   return (
     // On `surface` (not the page bg) so the pane reads as a distinct raised
@@ -80,6 +84,7 @@ export default function LibraryPane({
             </Pressable>
           ) : null}
         </View>
+        <SongPickerLanguages languages={languages} value={language} onChange={setLanguageFilter} />
       </View>
 
       {loading && songs.length === 0 ? (

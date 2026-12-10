@@ -169,6 +169,27 @@ extension SongListItem {
 enum SongLanguages {
     static let labels = ["en": "English", "es": "Español", "ko": "한국어", "tr": "Türkçe", "ar": "العربية"]
 
+    static func searchKey(_ text: String, language: String? = nil) -> String {
+        let lower = language == "tr" ? text.lowercased(with: Locale(identifier: "tr")) : text.lowercased()
+        return lower.precomposedStringWithCanonicalMapping
+    }
+
+    static func matchesSearch(_ text: String, query: String, language: String?) -> Bool {
+        searchKey(text).contains(searchKey(query)) ||
+            (language == "tr" && searchKey(text, language: "tr").contains(searchKey(query, language: "tr")))
+    }
+
+    static func searchLanguagePriority(query: String, local: String) -> (String) -> Int {
+        let text = query.precomposedStringWithCanonicalMapping
+        let inferred: String
+        if text.range(of: #"\p{Hangul}"#, options: .regularExpression) != nil { inferred = "ko" }
+        else if text.range(of: #"\p{Arabic}"#, options: .regularExpression) != nil { inferred = "ar" }
+        else if text.rangeOfCharacter(from: CharacterSet(charactersIn: "ĞğİıŞş")) != nil { inferred = "tr" }
+        else if text.rangeOfCharacter(from: CharacterSet(charactersIn: "Ññ¿¡")) != nil { inferred = "es" }
+        else { inferred = local }
+        return { language in language == inferred ? 0 : language == local ? 1 : 2 }
+    }
+
     static func label(_ language: String?) -> String {
         let code = language ?? "en"
         return labels[code] ?? code.uppercased()

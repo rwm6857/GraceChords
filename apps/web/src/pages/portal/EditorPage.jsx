@@ -6,7 +6,7 @@ import MobilePortalPage from './MobilePortalPage'
 import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
 import SongTranslationControls from '../../components/editor/SongTranslationControls'
-import { normalizeLanguageCode, translationSongForm, saveSongTranslation } from '@gracechords/core'
+import { fetchSongList, normalizeLanguageCode, translationSongForm, saveSongTranslation, songSearchIncludes, songSearchLanguagePriority } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { SearchIcon } from '../../components/Icons'
 import {
@@ -78,7 +78,7 @@ function DesktopEditorPage() {
   const { role, isAtLeast } = useRole()
   const editorRef = useRef(null)
 
-  const { t: tLanguage } = useTranslation('songLanguages')
+  const { t: tLanguage, i18n } = useTranslation('songLanguages')
   const translationSlug = searchParams.get('translationOf')
   const [translationSource, setTranslationSource] = useState(null)
   const [translationLoading, setTranslationLoading] = useState(false)
@@ -105,7 +105,6 @@ function DesktopEditorPage() {
   // Search state
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState([])
-  const searchTimeout = useRef(null)
   const importFileRef = useRef(null)
   const [showDropdown, setShowDropdown] = useState(false)
 
@@ -221,21 +220,27 @@ function DesktopEditorPage() {
   useEffect(() => {
     const q = searchQuery.trim()
     if (!q) { setSearchResults([]); setShowDropdown(false); return }
-
-    clearTimeout(searchTimeout.current)
-    searchTimeout.current = setTimeout(async () => {
-      const { data, error } = await supabase
-        .from('songs')
-        .select('id, slug, title, artist')
-        .or(`title.ilike.%${q}%,artist.ilike.%${q}%`)
-        .eq('is_deleted', false)
-        .limit(10)
-
-      if (!error) { setSearchResults(data || []); setShowDropdown(true) }
+    let active = true
+    const timeout = setTimeout(async () => {
+      try {
+        const rows = await fetchSongList(supabase, { columns: 'id, slug, title, artist, language' })
+        if (!active) return
+        const languageRank = songSearchLanguagePriority(q, i18n.resolvedLanguage)
+        const results = rows.filter(row => songSearchIncludes(row.title || '', q, row.language)
+          || songSearchIncludes(row.artist || '', q, row.language))
+        results.sort((a, b) => languageRank(a.language) - languageRank(b.language))
+        setSearchResults(results.slice(0, 10))
+        setShowDropdown(true)
+      } catch {
+        if (active) setSearchResults([])
+      }
     }, 300)
 
-    return () => clearTimeout(searchTimeout.current)
-  }, [searchQuery])
+    return () => {
+      active = false
+      clearTimeout(timeout)
+    }
+  }, [searchQuery, i18n.resolvedLanguage])
 
   // ---- Validation ----
   const validationErrors = {}

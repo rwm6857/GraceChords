@@ -1,5 +1,7 @@
+import { songSearchIncludes, songSearchLanguagePriority } from '@gracechords/core'
 import { useRef, useState } from 'react'
 import { ScrollView, TextInput } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import FormSheetShell from './FormSheetShell'
 import ListRow from './ListRow'
 import SymbolIcon from './SymbolIcon'
@@ -9,7 +11,7 @@ import { useTheme } from '../theme/ThemeProvider'
 type OptionSheetProps<T extends string> = {
   visible: boolean
   title: string
-  options: { value: T; label: string; subtitle?: string }[]
+  options: { value: T; label: string; subtitle?: string; language?: string | null }[]
   value: T
   onSelect: (v: T) => void
   onClose: () => void
@@ -39,10 +41,13 @@ function OptionSheetContent<T extends string>({
   searchPlaceholder,
 }: OptionSheetProps<T>) {
   const t = useTheme()
+  const { i18n } = useTranslation()
   const [search, setSearch] = useState('')
-  const query = search.trim().normalize('NFC').toLowerCase()
+  const query = search.trim()
+  const languageRank = songSearchLanguagePriority(query, i18n.resolvedLanguage)
   const visibleOptions = searchPlaceholder
-    ? options.filter(option => query && (`${option.label} ${option.subtitle ?? ''}`).normalize('NFC').toLowerCase().includes(query)).slice(0, 35)
+    ? options.filter(option => query && songSearchIncludes(`${option.label} ${option.subtitle ?? ''}`, query, option.language))
+      .sort((a, b) => languageRank(a.language) - languageRank(b.language)).slice(0, 35)
     : options
   return (
     <FormSheetShell title={title} onAction={onClose}>

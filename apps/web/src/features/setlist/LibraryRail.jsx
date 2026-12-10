@@ -2,11 +2,11 @@ import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Chip, Input } from '../../components/ui/layout-kit'
 import { CheckIcon, PlusIcon } from '../../components/Icons'
-import { searchSongs } from '../../utils/songs/search'
+import { searchSongGroups } from '../../utils/songs/search'
 import { isIncompleteSong } from '../../utils/songs/songStatus'
 import {
   getLanguageChipLabel,
-  chooseSongChart,
+  resolveInitialSongLanguage,
 } from '../../utils/songs/songCatalog'
 
 const MAX_RESULTS = 80
@@ -21,28 +21,22 @@ export default function LibraryRail({
   onQuery,
   communityOnly,
   onCommunityOnly,
-  language,
-  onLanguage,
   selectedIds,
   onToggle,
   searchRef,
 }) {
-  const { t } = useTranslation(['pages', 'songLanguages'])
+  const { t, i18n } = useTranslation(['pages', 'songLanguages'])
   const languageChips = catalog.allLanguages || []
+  const [languageFilter, setLanguageFilter] = useState('')
+  const language = languageChips.includes(languageFilter) ? languageFilter : ''
+  const preferred = query.trim() ? i18n.resolvedLanguage : resolveInitialSongLanguage(languageChips)
   const [choices, setChoices] = useState({})
 
-  const results = useMemo(() => {
-    return (catalog.groups || []).flatMap(group => {
-      const preferred = chooseSongChart(group.variants, {
-        preferred: language,
-        rank: chart => query.trim() ? searchSongs([chart], query)[0]?.score ?? Infinity : 0,
-      })
-      if (!preferred || (query.trim() && !searchSongs([preferred], query).length)) return []
-      const chart = group.variants.find(entry => entry.id === choices[group.songId]) || preferred
-      if (communityOnly && !(chart.tags || []).some(tag => /community/i.test(tag))) return []
-      return [chart]
-    }).slice(0, MAX_RESULTS)
-  }, [catalog, language, communityOnly, query, choices])
+  const results = useMemo(() => searchSongGroups(catalog.groups, query, {
+    preferred,
+    language,
+    include: chart => !communityOnly || chart.tags.some(tag => /community/i.test(tag)),
+  }).slice(0, MAX_RESULTS), [catalog.groups, query, preferred, language, communityOnly])
 
   return (
     <div className="gc-rail gc-rail--library">
@@ -67,15 +61,14 @@ export default function LibraryRail({
         </label>
         {languageChips.length > 1 ? (
           <div className="gc-rail-langs">
-            {languageChips.map((code) => (
+            {['', ...languageChips].map((code) => (
               <Chip
                 key={code}
                 variant="filter"
                 selected={language === code}
-                onClick={() => onLanguage(code)}
-                title={t('setlist.languageTooltip', { language: getLanguageChipLabel(code) })}
+                onClick={() => setLanguageFilter(code)}
               >
-                {getLanguageChipLabel(code)}
+                {code ? getLanguageChipLabel(code) : t('songLanguages:allLanguages')}
               </Chip>
             ))}
           </div>
@@ -88,17 +81,17 @@ export default function LibraryRail({
         ) : results.length === 0 ? (
           <p className="gc-rail-note">{t('setlist.noSongsMatch', { query: query.trim() })}</p>
         ) : (
-          results.map((song) => {
+          results.map(({ group, chart, charts }) => {
+            const song = charts.find(entry => entry.id === choices[group.songId]) || chart
             const inSet = selectedIds.has(song.dbId) || selectedIds.has(song.id)
-            const group = catalog.groupByEntryId?.get(song.id)
             return (
-              <div key={group?.songId || song.id}>
-              {group?.variants.length > 1 && (
+              <div key={group.songId}>
+              {charts.length > 1 && (
                 <select className="gc-locale-picker__select" aria-label={t('songLanguages:chartLanguage')}
                   value={song.id} onChange={event => {
                     setChoices(previous => ({ ...previous, [group.songId]: event.target.value }))
                   }}>
-                  {group.variants.map(chart => <option key={chart.id} value={chart.id}>
+                  {charts.map(chart => <option key={chart.id} value={chart.id}>
                     {getLanguageChipLabel(chart.language)} · {chart.title}
                   </option>)}
                 </select>

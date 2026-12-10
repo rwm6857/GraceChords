@@ -43,7 +43,7 @@ export default function SongbookBuilderScreen({ embedded }: { embedded?: boolean
   const t = useTheme()
   const { t: tx } = useTranslation(['utilities', 'export', 'nav', 'common'])
   const insets = useSafeAreaInsets()
-  const { songs, loading } = useSongList()
+  const { songs, loading } = useSongList(true)
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [addOpen, setAddOpen] = useState(false)

@@ -1,4 +1,4 @@
-import { chooseSongChart, groupSongRows } from '@gracechords/core'
+import { chooseSongChart, groupSongRows, normalizeLanguageCode, songSearchIncludes, songSearchLanguagePriority, songSearchText } from '@gracechords/core'
 import type { Song } from './useSongList'
 
 // Shared free-text matcher for the song pickers (Setlist builder, Songbook
@@ -7,8 +7,6 @@ import type { Song } from './useSongList'
 // "advent" or "communion" surfaces songs even when the word never appears in
 // the title. Artist is intentionally NOT searched.
 //
-// `query` is expected pre-trimmed and lower-cased by the caller (each picker
-// already derives it once per keystroke). A blank query never reaches here.
 
 // Ordering rank: title matches outrank tag-only matches so an exact title stays
 // at the top even when the same word also appears as a tag on other songs.
@@ -20,11 +18,10 @@ export const TAG_MATCH = 1
  * Lower is higher priority: title (0) before tag-only (1).
  */
 export function songMatchRank(song: Song, query: string): number | null {
-  if (song.title.normalize('NFC').toLowerCase().includes(query.normalize('NFC'))) return TITLE_MATCH
-  const tags = song.tags ?? []
-  for (const tag of tags) {
-    if (tag.toLowerCase().includes(query)) return TAG_MATCH
-  }
+  const language = normalizeLanguageCode(song.language)
+  const matches = (value: string) => songSearchIncludes(value, query, language)
+  if (matches(song.title)) return TITLE_MATCH
+  if (song.tags?.some(matches)) return TAG_MATCH
   return null
 }
 
@@ -34,14 +31,27 @@ export function songMatchesQuery(song: Song, query: string): boolean {
 }
 
 export function songChartMatchRank(song: Song, query: string): number | null {
-  const title = song.title.normalize('NFC').toLowerCase()
-  return title === query.normalize('NFC') ? -1 : songMatchRank(song, query)
+  const language = normalizeLanguageCode(song.language)
+  return songSearchText(song.title, language) === songSearchText(query, language)
+    || songSearchText(song.title) === songSearchText(query)
+    ? -1 : songMatchRank(song, query)
 }
 
-export function songPickerGroups(songs: Song[], query: string, preferred: string | undefined) {
-  return groupSongRows(songs).flatMap(charts => {
-    const rank = (song: Song) => query ? songChartMatchRank(song, query) ?? Infinity : 0
-    const chart = chooseSongChart(charts, { preferred, rank })
-    return chart && rank(chart) !== Infinity ? [{ chart, charts, rank: rank(chart) }] : []
-  }).sort((a, b) => a.rank - b.rank || a.chart.title.localeCompare(b.chart.title))
+export function songPickerLanguages(songs: Song[]) {
+  return [...new Set(songs.map(song => normalizeLanguageCode(song.language)))].sort()
+}
+
+export function songPickerGroups(songs: Song[], query: string, preferred: string | undefined, language = '') {
+  const trimmed = query.trim()
+  const languageRank = songSearchLanguagePriority(trimmed, preferred)
+  const scope = language ? songs.filter(song => normalizeLanguageCode(song.language) === language) : songs
+  return groupSongRows(scope).flatMap(group => {
+    const ranks = new Map(group.map(song => [song.id, trimmed ? songChartMatchRank(song, trimmed) : 0]))
+    const charts = group.filter(song => ranks.get(song.id) !== null)
+    const rank = (song: Song) => ranks.get(song.id) ?? Infinity
+    const chart = chooseSongChart(charts, { preferred, rank: song => rank(song) * 10 + languageRank(song.language) })
+    return chart ? [{ chart, charts, rank: rank(chart) }] : []
+  }).sort((a, b) => a.rank - b.rank
+    || (trimmed ? languageRank(a.chart.language) - languageRank(b.chart.language) : 0)
+    || a.chart.title.localeCompare(b.chart.title))
 }

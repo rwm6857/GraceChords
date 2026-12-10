@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Crypto from 'expo-crypto'
-import { BLANK_SONG_FORM, chooseSongChart, getLanguageChipLabel, groupSongRows, normalizeLanguageCode, resolveLibrarySongLanguage, HANGUL_LIBRARY_INITIALS, songLibraryInitial } from '@gracechords/core'
+import { BLANK_SONG_FORM, chooseSongChart, getLanguageChipLabel, groupSongRows, resolveLibrarySongLanguage, HANGUL_LIBRARY_INITIALS, songLibraryInitial } from '@gracechords/core'
 import Screen from '../components/Screen'
 import ListRow from '../components/ListRow'
 import SectionHeader from '../components/SectionHeader'
@@ -28,7 +28,7 @@ import { useTheme } from '../theme/ThemeProvider'
 import { useIsTabletWidth } from '../lib/useIsTabletWidth'
 import { chunkRows } from '../lib/gridRows'
 import { useSongList, type Song } from '../lib/useSongList'
-import { songChartMatchRank } from '../lib/songSearch'
+import { songPickerGroups, songPickerLanguages } from '../lib/songSearch'
 import {
   buildSectionListLayout,
   cellLayoutAt,
@@ -144,7 +144,7 @@ export default function SongLibraryScreen() {
     return [...set].sort()
   }, [songs])
 
-  const languages = useMemo(() => [...new Set(songs.map(song => normalizeLanguageCode(song.language)))].sort(), [songs])
+  const languages = useMemo(() => songPickerLanguages(songs), [songs])
   const language = resolveLibrarySongLanguage(languages, songLanguage, i18n.resolvedLanguage)
   const chartCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -215,19 +215,14 @@ export default function SongLibraryScreen() {
     [cellLayout],
   )
 
-  const trimmedQuery = query.trim().toLowerCase()
-  const results = useMemo(() => {
-    if (!trimmedQuery) return []
-    // Rank title matches above tag-only matches, then alphabetically within each.
-    return tagFiltered.flatMap(group => {
-      const chart = chooseSongChart(group, {
-        language,
-        rank: item => songChartMatchRank(item, trimmedQuery) ?? Infinity,
-      })
-      const rank = chart && songChartMatchRank(chart, trimmedQuery)
-      return chart && rank !== null ? [{ chart, rank }] : []
-    }).sort((a, b) => a.rank! - b.rank! || byTitle(a.chart, b.chart)).map(item => item.chart)
-  }, [tagFiltered, trimmedQuery, language])
+  const trimmedQuery = query.trim()
+  const searchLanguage = songLanguage && languages.includes(songLanguage) ? songLanguage : ''
+  const languageLabel = trimmedQuery && !searchLanguage
+    ? tx('songLanguages:allLanguages') : getLanguageChipLabel(language)
+  const results = useMemo(() => trimmedQuery
+    ? songPickerGroups(tagFiltered.flat(), trimmedQuery, i18n.resolvedLanguage, searchLanguage).map(({ chart }) => chart)
+    : [], [tagFiltered, trimmedQuery, i18n.resolvedLanguage, searchLanguage])
+
 
   const resultRows: LibraryRow[] = useMemo(
     () => (columns === 1 ? results : chunkRows(results, columns)),
@@ -473,8 +468,8 @@ export default function SongLibraryScreen() {
         </View>
         {languages.length > 1 ? (
           <View style={{ alignSelf: 'flex-start', marginTop: t.spacing.sm }}>
-            <Chip dropdown label={getLanguageChipLabel(language)}
-              accessibilityLabel={`${tx('songLanguages:libraryLanguage')}, ${getLanguageChipLabel(language)}`}
+            <Chip dropdown label={languageLabel}
+              accessibilityLabel={`${tx('songLanguages:libraryLanguage')}, ${languageLabel}`}
               onPress={() => setLanguagePickerOpen(true)} />
           </View>
         ) : null}

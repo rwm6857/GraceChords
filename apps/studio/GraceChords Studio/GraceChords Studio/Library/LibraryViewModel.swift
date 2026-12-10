@@ -70,10 +70,13 @@ final class LibraryViewModel: ObservableObject {
         Set(songs.filter { !$0.isDraft }.map(\.languageCode)).sorted()
     }
 
+    private var systemLanguage: String {
+        Locale.preferredLanguages.first.flatMap { Locale(identifier: $0).language.languageCode?.identifier } ?? "en"
+    }
+
     var libraryLanguage: String {
-        let system = Locale.preferredLanguages.first.map { Locale(identifier: $0) }
         if songLanguages.contains(preferredSongLanguage) { return preferredSongLanguage }
-        let preferred = system?.language.languageCode?.identifier ?? "en"
+        let preferred = systemLanguage
         if songLanguages.contains(preferred) { return preferred }
         return songLanguages.contains("en") ? "en" : (songLanguages.first ?? "en")
     }
@@ -83,11 +86,11 @@ final class LibraryViewModel: ObservableObject {
         return songs.filter { !$0.isDraft && $0.songGroupID == groupID }.count
     }
 
-    private func visibleCharts(_ songs: [SongListItem], ranks: [String: Int] = [:]) -> [SongListItem] {
-        let filtered = songs.filter { !$0.isDraft }
-        guard let ids = try? bridge?.catalogChartIDs(filtered, preferred: libraryLanguage, language: libraryLanguage, ranks: ranks)
+    private func visibleCharts(_ songs: [SongListItem], language: String, ranks: [String: Int] = [:]) -> [SongListItem] {
+        let filtered = songs.filter { !$0.isDraft && (language.isEmpty || $0.languageCode == language) }
+        guard let ids = try? bridge?.catalogChartIDs(filtered, preferred: libraryLanguage, language: language, ranks: ranks)
         else {
-            return filtered.filter { $0.languageCode == libraryLanguage }
+            return filtered
         }
         let byID = Dictionary(uniqueKeysWithValues: filtered.map { ($0.id, $0) })
         return ids.compactMap { byID[$0] }
@@ -115,7 +118,7 @@ final class LibraryViewModel: ObservableObject {
     /// Grouped sections for the active sort. Used when not searching; a search
     /// replaces the grouping with a flat ranked list, as on mobile.
     var sections: [LibrarySection] {
-        LibrarySort.sections(for: visibleCharts(tagFiltered), sortKey: sortKey, direction: sortDirection)
+        LibrarySort.sections(for: visibleCharts(tagFiltered, language: libraryLanguage), sortKey: sortKey, direction: sortDirection)
     }
 
     /// The A–Z letters actually present, for the index. Empty when the active sort
@@ -156,14 +159,16 @@ final class LibraryViewModel: ObservableObject {
     /// Artist is deliberately not searched — mobile does not search it either,
     /// despite what its search placeholder says.
     var results: [SongListItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return tagFiltered }
 
+        let language = songLanguages.contains(preferredSongLanguage) ? preferredSongLanguage : ""
+        let languageRank = SongLanguages.searchLanguagePriority(query: trimmed, local: systemLanguage)
         let matches = tagFiltered.compactMap { song -> (SongListItem, Int)? in
-            Self.matchRank(song, query: trimmed).map { (song, $0) }
+            Self.matchRank(song, query: trimmed).map { (song, $0 * 10 + languageRank(song.languageCode)) }
         }
         let ranks = Dictionary(uniqueKeysWithValues: matches.map { ($0.0.id, $0.1) })
-        return visibleCharts(matches.map(\.0), ranks: ranks).sorted { left, right in
+        return visibleCharts(matches.map(\.0), language: language, ranks: ranks).sorted { left, right in
             let lRank = ranks[left.id, default: 0]
             let rRank = ranks[right.id, default: 0]
             if lRank != rRank { return lRank < rRank }
@@ -243,9 +248,11 @@ final class LibraryViewModel: ObservableObject {
     }
 
     private static func matchRank(_ song: SongListItem, query: String) -> Int? {
-        if song.title.lowercased() == query { return -1 }
-        if song.title.lowercased().contains(query) { return 0 }
-        for tag in song.tags ?? [] where tag.lowercased().contains(query) { return 1 }
+        let language = song.languageCode
+        if SongLanguages.searchKey(song.title, language: language) == SongLanguages.searchKey(query, language: language) ||
+            SongLanguages.searchKey(song.title) == SongLanguages.searchKey(query) { return -1 }
+        if SongLanguages.matchesSearch(song.title, query: query, language: language) { return 0 }
+        for tag in song.tags ?? [] where SongLanguages.matchesSearch(tag, query: query, language: language) { return 1 }
         return nil
     }
 }

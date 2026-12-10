@@ -1,3 +1,5 @@
+import { chooseSongChart, songSearchLanguagePriority, songSearchText } from '@gracechords/core/songs/songCatalog'
+
 /**
  * Word-prefix song search.
  *
@@ -21,17 +23,15 @@
  * Returns [] when query is blank (caller should show all items).
  */
 
-function norm(str) {
-  return (str || '')
-    .normalize('NFC')
-    .toLowerCase()
+function norm(str, language) {
+  return songSearchText(str || '', language)
     .replace(/['‘’ʼ]/g, '')
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
 }
 
-function wordList(str) {
-  return norm(str).split(' ').filter(Boolean)
+function wordList(normalized) {
+  return normalized.split(' ').filter(Boolean)
 }
 
 function anyWordStartsWith(words, token) {
@@ -41,9 +41,9 @@ function anyWordStartsWith(words, token) {
   return false
 }
 
-function scoreItem(item, q, tokens) {
-  const titleNorm = norm(item.title)
-  const titleWords = wordList(item.title)
+function scoreItem(item, q, tokens, language) {
+  const titleNorm = norm(item.title, language)
+  const titleWords = wordList(titleNorm)
 
   if (titleNorm === q) return -1
   if (titleNorm.startsWith(q)) return 0
@@ -55,8 +55,8 @@ function scoreItem(item, q, tokens) {
   const variantTitles = item.searchTitles || []
   for (let i = 0; i < variantTitles.length; i++) {
     const vt = variantTitles[i]
-    const vtNorm = norm(vt)
-    const vtWords = wordList(vt)
+    const vtNorm = norm(vt, language)
+    const vtWords = wordList(vtNorm)
     if (vtNorm.startsWith(q)) return 0.5
     if (tokens.every(t => anyWordStartsWith(vtWords, t))) return 1.5
     if (tokens.some(t => anyWordStartsWith(vtWords, t))) return 2.5
@@ -64,13 +64,13 @@ function scoreItem(item, q, tokens) {
 
   const allTags = (item.tags || []).concat(item.searchTags || [])
   for (let i = 0; i < allTags.length; i++) {
-    const tagNorm = norm(allTags[i])
+    const tagNorm = norm(allTags[i], language)
     if (tokens.some(t => tagNorm.startsWith(t))) return 3
   }
 
   const allAuthors = (item.authors || []).concat(item.searchAuthors || [])
   for (let i = 0; i < allAuthors.length; i++) {
-    const authorWords = wordList(allAuthors[i])
+    const authorWords = wordList(norm(allAuthors[i], language))
     if (tokens.some(t => anyWordStartsWith(authorWords, t))) return 4
   }
 
@@ -80,14 +80,41 @@ function scoreItem(item, q, tokens) {
 export function searchSongs(items, query) {
   const q = norm(query)
   if (!q) return []
-  const tokens = q.split(' ').filter(Boolean)
+  const tokens = wordList(q)
+  const turkishQuery = norm(query, 'tr')
+  const turkishTokens = wordList(turkishQuery)
 
   const scored = []
   for (let i = 0; i < items.length; i++) {
-    const score = scoreItem(items[i], q, tokens)
-    if (score < Infinity) scored.push({ item: items[i], score })
+    const item = items[i]
+    const ordinary = scoreItem(item, q, tokens)
+    const score = item.language === 'tr'
+      ? Math.min(ordinary, scoreItem(item, turkishQuery, turkishTokens, 'tr'))
+      : ordinary
+    if (score < Infinity) scored.push({ item, score })
   }
 
   scored.sort((a, b) => a.score - b.score)
   return scored
+}
+
+// Scope the candidates before matching, so only a chart in the active filters
+// can make a group appear or be chosen from that result.
+export function searchSongGroups(groups, query, { language = '', preferred, include = () => true } = {}) {
+  const candidates = groups.map(group => ({
+    group,
+    charts: group.variants.filter(chart => (!language || chart.language === language) && include(chart)),
+  }))
+  const scores = query.trim() ? new Map(
+    searchSongs(candidates.flatMap(({ charts }) => charts), query).map(({ item, score }) => [item.id, score])
+  ) : null
+  const languageRank = songSearchLanguagePriority(query, preferred)
+  return candidates.flatMap(({ group, charts }) => {
+    const matches = scores ? charts.filter(chart => scores.has(chart.id)) : charts
+    const chart = chooseSongChart(matches, {
+      preferred,
+      rank: row => (scores?.get(row.id) ?? 0) * 10 + languageRank(row.language),
+    })
+    return chart ? [{ group, chart, charts: matches, score: scores?.get(chart.id) ?? 0 }] : []
+  }).sort((a, b) => a.score - b.score || (scores ? languageRank(a.chart.language) - languageRank(b.chart.language) : 0))
 }

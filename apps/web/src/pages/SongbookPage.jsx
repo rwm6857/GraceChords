@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
 import { useSongs, ensureSongContent, songContent } from '../hooks/useSongs'
-import { searchSongs } from '../utils/songs/search'
+import { searchSongGroups } from '../utils/songs/search'
 import { parseChordProOrLegacy } from '../utils/chordpro/parser'
 import { formatChord, formatKeyDisplay } from '../utils/chordpro/solfege'
 import { useChordStyle } from '../hooks/useSettings'
@@ -13,8 +13,6 @@ import { isIncompleteSong } from '../utils/songs/songStatus'
 import {
   buildSongCatalog,
   getLanguageChipLabel,
-  hasGroupLanguage,
-  resolveGroupEntry,
   resolveInitialSongLanguage,
 } from '../utils/songs/songCatalog'
 import Busy from '../components/Busy'
@@ -34,59 +32,31 @@ const loadPdfLib = () => pdfLibPromise || (pdfLibPromise = import('../utils/pdf_
 function byTitle(a, b) { return compareSongsByTitle(a, b) }
 
 export default function Songbook() {
-  const { t } = useTranslation('pages')
-  const { songs } = useSongs()
+  const { t, i18n } = useTranslation(['pages', 'songLanguages'])
+  const { songs, loading } = useSongs()
   const chordStyle = useChordStyle()
-  const catalog = useMemo(() => buildSongCatalog(songs), [songs])
+  const catalog = useMemo(() => buildSongCatalog(songs.filter(song => !isIncompleteSong(song))), [songs])
   const allSongsById = catalog.byId
-  const languageChipCodes = catalog.translationLanguages || []
-  const [selectedLanguage, setSelectedLanguage] = useState(() =>
-    resolveInitialSongLanguage(languageChipCodes.length ? languageChipCodes : catalog.allLanguages)
-  )
-  const items = useMemo(() => {
-    const out = []
-    for (const group of catalog.groups || []) {
-      let display = resolveGroupEntry(group, selectedLanguage)
-      if (!display) continue
-      if (isIncompleteSong(display)) {
-        const fallback = group.variants.find((v) => !isIncompleteSong(v))
-        if (!fallback) continue
-        display = fallback
-      }
-      out.push({
-        ...display,
-        hasSelectedLanguage: hasGroupLanguage(group, selectedLanguage),
-        searchTitles: group.variants.map((v) => v.title || '').filter(Boolean),
-        searchTags: Array.from(new Set(group.variants.flatMap((v) => v.tags || []))),
-        searchAuthors: Array.from(new Set(group.variants.flatMap((v) => v.authors || []))),
-      })
-    }
-    return out.slice().sort((a, b) => {
-      if (a.hasSelectedLanguage !== b.hasSelectedLanguage) {
-        return a.hasSelectedLanguage ? -1 : 1
-      }
-      return byTitle(a, b)
-    })
-  }, [catalog.groups, selectedLanguage])
+  const languageChipCodes = catalog.allLanguages
+  const preferred = resolveInitialSongLanguage(languageChipCodes)
+  const [languageFilter, setLanguageFilter] = useState('')
+  const selectedLanguage = languageChipCodes.includes(languageFilter) ? languageFilter : ''
+  const items = useMemo(() => searchSongGroups(catalog.groups, '', { preferred })
+    .map(({ chart }) => chart).sort(byTitle), [catalog.groups, preferred])
 
   const location = useLocation()
   const navigate = useNavigate()
   const quickAppliedRef = useRef(false)
 
-
-  // Search (match Setlist semantics).
   const [q, setQ] = useState('')
-
   const results = useMemo(() => {
-    const base = q ? searchSongs(items, q).map((r) => r.item) : items.slice()
-    base.sort((a, b) => {
-      if (a.hasSelectedLanguage !== b.hasSelectedLanguage) {
-        return a.hasSelectedLanguage ? -1 : 1
-      }
-      return byTitle(a, b)
-    })
-    return base
-  }, [items, q])
+    if (!q.trim() && !selectedLanguage) return items
+    const matches = searchSongGroups(catalog.groups, q, {
+      preferred: q.trim() ? i18n.resolvedLanguage : preferred,
+      language: selectedLanguage,
+    }).map(({ chart }) => chart)
+    return q.trim() ? matches : matches.sort(byTitle)
+  }, [catalog.groups, items, q, preferred, selectedLanguage, i18n.resolvedLanguage])
 
   // Selection
   const [selectedIds, setSelectedIds] = useState(() => new Set())
@@ -360,6 +330,8 @@ export default function Songbook() {
                 <div className="builder-search-row">
                   <strong style={{ whiteSpace: 'nowrap' }}>{t('songbook.addSongs')}</strong>
                   <Input
+                    type="search"
+                    aria-label={t('songbook.search')}
                     value={q}
                     onChange={e => setQ(e.target.value)}
                     placeholder={t('songbook.search')}
@@ -393,19 +365,18 @@ export default function Songbook() {
                   </div>
                 ) : null}
               </div>
-              {languageChipCodes.length > 0 ? (
+              {languageChipCodes.length > 1 ? (
                 <div className={['BuilderHeader', 'section-header'].filter(Boolean).join(' ')} style={{ paddingTop: 0, display:'flex', alignItems:'center', gap:8 }}>
                   <span className="meta">{t('songbook.language')}</span>
                   <div className="tagbar">
-                    {languageChipCodes.map((code) => (
+                    {['', ...languageChipCodes].map((code) => (
                       <Chip
                         key={code}
                         variant="filter"
                         selected={selectedLanguage === code}
-                        onClick={() => setSelectedLanguage(code)}
-                        title={t('songbook.languageTooltip', { language: getLanguageChipLabel(code) })}
+                        onClick={() => setLanguageFilter(code)}
                       >
-                        {getLanguageChipLabel(code)}
+                        {code ? getLanguageChipLabel(code) : t('songLanguages:allLanguages')}
                       </Chip>
                     ))}
                   </div>
@@ -457,6 +428,9 @@ export default function Songbook() {
                 aria-label={t('songbook.songListAria')}
               >
                 <div className="gc-list">
+                  {loading ? <p className="meta">{t('setlist.loadingSearch')}</p> : !results.length ? (
+                    <p className="meta">{t('songbook.noSongsFound')}</p>
+                  ) : null}
                   {results.map((s) => {
                     const checked = selectedIds.has(s.id)
                     const authorsLine = Array.isArray(s.authors)

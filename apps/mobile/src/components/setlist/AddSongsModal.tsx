@@ -7,7 +7,8 @@ import ListRow from '../ListRow'
 import SymbolIcon from '../SymbolIcon'
 import { useTheme } from '../../theme/ThemeProvider'
 import { useKeyboardHeight } from '../../lib/useKeyboardHeight'
-import { songPickerGroups } from '../../lib/songSearch'
+import { songPickerGroups, songPickerLanguages } from '../../lib/songSearch'
+import SongPickerLanguages from './SongPickerLanguages'
 import { useAppDefaults } from '../../lib/defaults'
 import type { Song } from '../../lib/useSongList'
 
@@ -31,7 +32,6 @@ export default function AddSongsModal({
   const t = useTheme()
   const { t: tx, i18n } = useTranslation(['setlist', 'common', 'songLanguages'])
   const { songLanguage } = useAppDefaults()
-  const preferred = songLanguage || i18n.resolvedLanguage
   const [expanded, setExpanded] = useState<string | null>(null)
   const insets = useSafeAreaInsets()
   // Keyboard-aware bottom inset: while the keyboard is up the list gains
@@ -42,8 +42,12 @@ export default function AddSongsModal({
   const keyboardHeight = useKeyboardHeight()
   const [query, setQuery] = useState('')
 
-  const trimmed = query.trim().toLowerCase()
-  const results = useMemo(() => songPickerGroups(songs, trimmed, preferred), [songs, trimmed, preferred])
+  const [languageFilter, setLanguageFilter] = useState('')
+  const languages = useMemo(() => songPickerLanguages(songs), [songs])
+  const language = languages.includes(languageFilter) ? languageFilter : ''
+  const trimmed = query.trim()
+  const preferred = trimmed ? i18n.resolvedLanguage : songLanguage || i18n.resolvedLanguage
+  const results = useMemo(() => songPickerGroups(songs, trimmed, preferred, language), [songs, trimmed, preferred, language])
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -87,6 +91,7 @@ export default function AddSongsModal({
               placeholderTextColor={t.colors.sec}
               returnKeyType="search"
               autoCorrect={false}
+              accessibilityLabel={tx('addSongs.searchPlaceholder')}
               style={{ flex: 1, fontSize: 16, color: t.colors.ink, padding: 0 }}
             />
             {query ? (
@@ -95,6 +100,7 @@ export default function AddSongsModal({
               </Pressable>
             ) : null}
           </View>
+          <SongPickerLanguages languages={languages} value={language} onChange={setLanguageFilter} />
         </View>
 
         {/* Results */}

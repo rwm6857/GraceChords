@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
 import { compareSongsByTitle } from '../utils/songs/sort'
 import { searchSongs } from '../utils/songs/search'
+import { songSearchIncludes, songSearchLanguagePriority } from '@gracechords/core/songs/songCatalog'
 // src/data/index.json is deprecated as a songs source; data now comes from Supabase via useSongs.
 import { useSongs, ensureSongContent, songContent } from '../hooks/useSongs'
 import { usePersonalSongs } from '../hooks/usePersonalSongs'
@@ -41,19 +42,32 @@ export default function Songs(){
   const { personalSongs } = usePersonalSongs()
   const catalog = useMemo(() => buildSongCatalog(itemsRaw), [itemsRaw])
   const languageChipCodes = useMemo(() => [...new Set([
-    ...catalog.allLanguages,
+    ...catalog.items.filter(song => !isIncompleteSong(song)).map(song => song.language),
     ...personalSongs.filter(row => !row.published_song_id).map(row => normalizeLanguageCode(row.language)),
-  ])], [catalog.allLanguages, personalSongs])
-  const [searchParams] = useSearchParams()
+  ])].sort(), [catalog.items, personalSongs])
+  const [searchParams, setSearchParams] = useSearchParams()
   const [q, setQ] = useState(searchParams.get('q') || '')
   const [languagePreference, setLanguagePreference] = useState(() => {
     try { return localStorage.getItem(SONG_LANGUAGE_STORAGE_KEY) || '' } catch { return '' }
   })
-  const selectedLanguage = resolveLibrarySongLanguage(languageChipCodes, languagePreference, i18n.resolvedLanguage)
+  const allLanguages = searchParams.get('language') === 'all'
+  const preferredLanguage = resolveLibrarySongLanguage(languageChipCodes, languagePreference, i18n.resolvedLanguage)
+  const strictLanguage = languageChipCodes.includes(languagePreference) ? languagePreference : ''
+  const selectedLanguage = allLanguages || (q.trim() && !strictLanguage) ? '' : preferredLanguage
 
   function setLibraryLanguage(language) {
-    setLanguagePreference(language)
-    writeSongLanguagePreference(language)
+    if (language !== 'all') {
+      setLanguagePreference(language)
+      writeSongLanguagePreference(language)
+    }
+    if (allLanguages !== (language === 'all')) {
+      const next = new URLSearchParams(searchParams)
+      if (q.trim()) next.set('q', q.trim())
+      else next.delete('q')
+      if (language === 'all') next.set('language', 'all')
+      else next.delete('language')
+      setSearchParams(next, { replace: true })
+    }
   }
 
   const tagMap = useMemo(() => buildTagMap(catalog.items), [catalog.items])
@@ -63,13 +77,14 @@ export default function Songs(){
     const out = []
     for (const group of catalog.groups || []) {
       const variants = group.variants.filter(variant => !isIncompleteSong(variant))
-      const display = chooseSongChart(variants, {
+      const display = selectedLanguage && chooseSongChart(variants, {
         language: selectedLanguage,
         rank: variant => q.trim() ? searchSongs([variant], q)[0]?.score ?? Infinity : 0,
       })
-      if (!display) continue
-      const { keys, labels } = canonicalizeTags(display.tags || [], tagMap)
-      out.push({ ...display, tags: labels, tagKeys: keys, languageCount: group.languages.length })
+      for (const chart of selectedLanguage ? (display ? [display] : []) : variants) {
+        const { keys, labels } = canonicalizeTags(chart.tags || [], tagMap)
+        out.push({ ...chart, tags: labels, tagKeys: keys, languageCount: group.languages.length })
+      }
     }
 
     // The signed-in user's personal drafts, baked into the same list (sorted +
@@ -109,7 +124,7 @@ export default function Songs(){
 
   const searchRef = useRef(null)
   const resultsRef = useRef(null)
-  const qLower = q.trim().toLowerCase()
+  const trimmedQuery = q.trim()
   const allTags = useMemo(() => {
     const seen = new Set()
     const options = []
@@ -152,7 +167,7 @@ export default function Songs(){
   // Lyrics aren't part of the song list; load them (one request) the first
   // time a lyrics search runs.
   useEffect(() => {
-    if (!lyricsOn || qLower.length === 0) return
+    if (!lyricsOn || trimmedQuery.length === 0) return
     const pending = items
       .filter(tagPass)
       .filter(communityPass)
@@ -165,21 +180,21 @@ export default function Songs(){
       const next = {}
       // Drop inline chords so a phrase matches across them ("[G]Whatever may [D]pass").
       for (const s of pending) {
-        next[s.id] = songContent(s).replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').toLowerCase()
+        next[s.id] = songContent(s).replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').normalize('NFC')
       }
       setLyricsCache((prev) => ({ ...prev, ...next }))
     })
     return () => { cancelled = true }
   // lyricsCache is intentionally omitted: this effect updates it, including it would loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lyricsOn, qLower, items, selectedTagsKey, communityOnly, tagPass, communityPass])
+  }, [lyricsOn, trimmedQuery, items, selectedTagsKey, communityOnly, tagPass, communityPass])
 
   const results = useMemo(() => {
     const scoreMap = new Map()
     let list
 
-    if (qLower.length) {
-      const rs = searchSongs(items, qLower)
+    if (trimmedQuery.length) {
+      const rs = searchSongs(items, trimmedQuery)
       list = rs.map((r) => {
         scoreMap.set(r.item.id, r.score)
         return r.item
@@ -190,13 +205,13 @@ export default function Songs(){
 
     list = list.filter(tagPass).filter(communityPass)
 
-    if (lyricsOn && qLower.length) {
+    if (lyricsOn && trimmedQuery.length) {
       const extra = items
         .filter(tagPass)
         .filter(communityPass)
         .filter((s) => {
           const txt = lyricsCache[s.id]
-          return typeof txt === 'string' ? txt.includes(qLower) : false
+          return typeof txt === 'string' && songSearchIncludes(txt, trimmedQuery, s.language)
         })
       const byId = new Set(list.map((i) => i.id))
       for (const s of extra) {
@@ -204,20 +219,35 @@ export default function Songs(){
       }
     }
 
-    list.sort((a, b) => {
-      const aSW = qLower && a.title.toLowerCase().startsWith(qLower) ? 1 : 0
-      const bSW = qLower && b.title.toLowerCase().startsWith(qLower) ? 1 : 0
-      if (aSW !== bSW) return bSW - aSW
+    const languageRank = songSearchLanguagePriority(trimmedQuery, trimmedQuery ? i18n.resolvedLanguage : preferredLanguage)
+    if (!selectedLanguage) {
+      const groups = new Map()
+      for (const song of list) {
+        const id = song.isPersonal ? song.id : catalog.groupByEntryId.get(song.id)
+        const group = groups.get(id)
+        if (group) group.push(song)
+        else groups.set(id, [song])
+      }
+      list = Array.from(groups.values(), charts => chooseSongChart(charts, {
+        preferred: preferredLanguage,
+        rank: chart => (scoreMap.get(chart.id) ?? 5) * 10 + languageRank(chart.language),
+      }))
+    }
 
+    list.sort((a, b) => {
       const as = scoreMap.has(a.id) ? scoreMap.get(a.id) : Number.POSITIVE_INFINITY
       const bs = scoreMap.has(b.id) ? scoreMap.get(b.id) : Number.POSITIVE_INFINITY
       if (as !== bs) return as - bs
 
+      if (trimmedQuery && !selectedLanguage) {
+        const byLanguage = languageRank(a.language) - languageRank(b.language)
+        if (byLanguage) return byLanguage
+      }
       return compareSongsByTitle(a, b)
     })
 
     return list
-  }, [items, qLower, lyricsOn, lyricsCache, tagPass, communityPass])
+  }, [items, trimmedQuery, lyricsOn, lyricsCache, tagPass, communityPass, selectedLanguage, catalog.groupByEntryId, preferredLanguage, i18n.resolvedLanguage])
   const [activeIndex, setActiveIndex] = useState(-1)
   const optionRefs = useRef([])
   const resetRef = useRef(false)
@@ -369,9 +399,10 @@ export default function Songs(){
             <label className="gc-locale-picker">
               {t('songLanguages:libraryLanguage')}
               <select className="gc-locale-picker__select"
-                value={languageChipCodes.includes(languagePreference) ? languagePreference : ''}
+                value={allLanguages ? 'all' : languageChipCodes.includes(languagePreference) ? languagePreference : ''}
                 onChange={event => setLibraryLanguage(event.target.value)}>
                 <option value="">{t('songLanguages:followApp')} · {getLanguageChipLabel(resolveLibrarySongLanguage(languageChipCodes, '', i18n.resolvedLanguage))}</option>
+                <option value="all">{t('songLanguages:allLanguages')}</option>
                 {languageChipCodes.map(code => <option key={code} value={code}>{getLanguageChipLabel(code)}</option>)}
               </select>
             </label>
@@ -381,6 +412,7 @@ export default function Songs(){
         <div className="gc-card" style={{display:'grid', gap:10}}>
           <Input
             id="search"
+            type="search"
             ref={searchRef}
             value={q}
             onChange={(e)=> setQ(e.target.value)}
