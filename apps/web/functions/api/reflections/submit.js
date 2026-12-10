@@ -88,7 +88,8 @@ export async function onRequest(context) {
     if (err instanceof ModerationUnavailable) {
       return jsonError('moderation_unavailable', 503, { retryable: true })
     }
-    return jsonError(`Moderation error: ${err?.message || err}`, 500)
+    console.error('moderation error', err?.message || err)
+    return jsonError('moderation_error', 500)
   }
   if (!verdict.allowed) {
     return json({ allowed: false, reasons: verdict.reasons }, { status: 200 })
@@ -110,7 +111,8 @@ export async function onRequest(context) {
   }
   if (!insertResp.ok) {
     const text = await insertResp.text().catch(() => '')
-    return jsonError(`Insert failed: ${insertResp.status} ${text}`.trim(), 502)
+    console.error('reflection insert failed', insertResp.status, text)
+    return jsonError('Insert failed', 502)
   }
   const rows = await insertResp.json().catch(() => [])
   const id = Array.isArray(rows) ? rows[0]?.id : rows?.id

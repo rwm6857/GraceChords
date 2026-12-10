@@ -77,7 +77,7 @@ export async function findUserByTelegramId(env, telegramUserId) {
 export async function listSongsSince(env, sinceIso) {
   return get(
     env,
-    `songs?select=id,slug,title,artist,created_at&created_at=gt.${encodeURIComponent(sinceIso)}&is_deleted=eq.false&order=created_at.asc&limit=50`,
+    `songs?select=id,slug,title,artist,created_at&created_at=gt.${encodeURIComponent(sinceIso)}&is_deleted=eq.false&status=eq.published&order=created_at.asc&limit=50`,
   )
 }
 
@@ -87,6 +87,6 @@ export async function listPostsSince(env, sinceIso) {
   // keeps the query simple.
   return get(
     env,
-    `posts?select=id,slug,title,published_at,created_at&order=created_at.asc&limit=50&created_at=gt.${encodeURIComponent(sinceIso)}`,
+    `posts?select=id,slug,title,published_at,created_at&status=eq.published&order=created_at.asc&limit=50&created_at=gt.${encodeURIComponent(sinceIso)}`,
   ).catch(() => [])
 }

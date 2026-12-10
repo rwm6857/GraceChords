@@ -22,13 +22,16 @@ export async function onRequest(context) {
   const cdnBase = (env.VITE_R2_PUBLIC_URL || env.BIBLE_CDN_URL || '').replace(/\/+$/, '')
   if (!cdnBase) {
     return new Response(
-      JSON.stringify({ error: 'Bible CDN not configured. Set BIBLE_CDN_URL in Cloudflare Pages environment variables.' }),
+      JSON.stringify({ error: 'Bible CDN not configured' }),
       { status: 503, headers: { 'Content-Type': 'application/json' } }
     )
   }
 
   // params.path is an array of decoded path segments after /bible/
   const pathSegments = Array.isArray(params.path) ? params.path : (params.path ? [params.path] : [])
+  if (pathSegments.length === 0 || pathSegments.some(s => !s || s === '.' || s === '..')) {
+    return new Response('Not found', { status: 404 })
+  }
   const filePath = pathSegments.map(encodeURIComponent).join('/')
 
   const targetUrl = `${cdnBase}/bible/${filePath}`

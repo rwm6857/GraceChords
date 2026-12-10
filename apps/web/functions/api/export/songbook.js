@@ -110,7 +110,8 @@ export async function onRequest(context) {
       registerFonts: makeFontRegistrar(env),
     })
   } catch (err) {
-    return jsonError(`Render failed: ${err?.message || err}`, 500)
+    console.error('export render failed', err?.message || err)
+    return jsonError('Render failed', 500)
   }
 
   return new Response(pdf, {

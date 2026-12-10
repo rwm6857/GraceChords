@@ -130,13 +130,18 @@ export async function onRequest(context) {
     })
   } catch (err) {
     clearTimeout(timeout)
-    return jsonError(`Bot unreachable: ${err?.message || err}`, 503)
+    console.error('bot unreachable', err?.message || err)
+    return jsonError('Bot unreachable', 503)
   }
   clearTimeout(timeout)
 
   if (!botResp.ok) {
+    if (botResp.status === 429) {
+      return jsonError('rate_limited', 429, { retry_after: Number(botResp.headers.get('Retry-After')) || undefined })
+    }
     const text = await botResp.text().catch(() => '')
-    return jsonError(`Bot returned ${botResp.status}: ${text}`.trim(), 502)
+    console.error('bot push failed', botResp.status, text)
+    return jsonError('Bot request failed', 502)
   }
 
   return json({ status: 'queued' }, { status: 202 })

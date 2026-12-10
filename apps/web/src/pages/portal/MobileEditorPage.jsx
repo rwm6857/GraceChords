@@ -113,7 +113,7 @@ export default function MobileEditorPage() {
         .maybeSingle()
 
       if (cancelled) return
-      if (error) { showToast(`Error loading song: ${error.message}`); return }
+      if (error) { console.error('load song failed', error); showToast('Error loading song'); return }
       if (!data) { setNotFound(true); return }
 
       const loaded = {
@@ -200,7 +200,9 @@ export default function MobileEditorPage() {
             personalSongId: null,
           })
         } catch (err) {
-          showToast(`Error: ${err.message}`); return false
+          console.error('submit suggestion failed', err)
+          showToast(/RATE_LIMITED/.test(err?.message || '') ? 'Too many submissions — please try again later' : 'Could not submit — please try again')
+          return false
         }
         await writeAuditLog('suggestion_submitted', song?.id, song?.slug, formValues.title, payload, null)
         showToast('Suggestion submitted for review')
@@ -240,7 +242,11 @@ export default function MobileEditorPage() {
             }), error: null }
           : await write.select().single()
 
-        if (error) { showToast(`Error saving: ${error.message}`); return false }
+        if (error) {
+          console.error('save song failed', error)
+          showToast('Error saving — please try again')
+          return false
+        }
 
         await writeAuditLog('direct_save', savedSong.id, savedSong.slug, savedSong.title, upsertPayload, null)
         void refreshSongCatalog(savedSong.id)
@@ -254,7 +260,8 @@ export default function MobileEditorPage() {
         return true
       }
     } catch (err) {
-      showToast(`Error saving song: ${err.message}`)
+      console.error('editor save failed', err)
+      showToast('Unexpected error — please try again')
       return false
     } finally {
       setSaving(false)

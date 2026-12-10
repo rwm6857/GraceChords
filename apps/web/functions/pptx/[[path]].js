@@ -29,13 +29,16 @@ export async function onRequest(context) {
 
   if (!cdnBase) {
     return new Response(
-      JSON.stringify({ error: 'PPTX CDN not configured. Set BIBLE_CDN_URL in Cloudflare Pages environment variables.' }),
+      JSON.stringify({ error: 'PPTX CDN not configured' }),
       { status: 503, headers: { 'Content-Type': 'application/json', ...corsHeaders() } }
     )
   }
 
   // params.path is an array of decoded path segments after /pptx/
   const pathSegments = Array.isArray(params.path) ? params.path : (params.path ? [params.path] : [])
+  if (pathSegments.length === 0 || pathSegments.some(s => !s || s === '.' || s === '..')) {
+    return new Response('Not found', { status: 404 })
+  }
   const filePath = pathSegments.map(encodeURIComponent).join('/')
 
   const targetUrl = `${cdnBase}/pptx/${filePath}`

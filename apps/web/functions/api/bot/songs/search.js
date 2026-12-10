@@ -21,7 +21,8 @@ export async function onRequest(context) {
   const resp = await supabaseRpc(env, 'bot_search_songs', { q, limit_count: limit })
   if (!resp.ok) {
     const text = await resp.text().catch(() => '')
-    return jsonError(`Supabase RPC failed: ${resp.status} ${text}`, 502)
+    console.error('bot_search_songs failed', resp.status, text)
+    return jsonError('Search failed', 502)
   }
   const rows = await resp.json()
   const results = (Array.isArray(rows) ? rows : []).map(r => ({

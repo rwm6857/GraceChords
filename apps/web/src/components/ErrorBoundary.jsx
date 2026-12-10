@@ -25,7 +25,8 @@ export default class ErrorBoundary extends React.Component {
   buildReport(){
     const { error, info } = this.state;
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-    const href = typeof window !== 'undefined' ? window.location.href : '';
+    // Origin + path only: the query/hash can carry auth tokens (/auth/callback).
+    const href = typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
     const name = error?.name || 'Error';
     const message = error?.message || String(error);
     const stack = error?.stack || '';

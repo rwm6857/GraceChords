@@ -61,7 +61,7 @@ const SONG_SELECT = 'id,slug,title,artist,default_key,chordpro_content'
 // `id=eq.<uuid>` or `id=in.(<uuid>,<uuid>)`.
 export async function fetchSongsByFilter(env, filter, token) {
   const resp = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/songs?select=${SONG_SELECT}&${filter}&is_deleted=eq.false`,
+    `${env.SUPABASE_URL}/rest/v1/songs?select=${SONG_SELECT}&${filter}&is_deleted=eq.false&status=eq.published`,
     {
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
