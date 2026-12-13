@@ -35,6 +35,8 @@ import SuggestionReviewPanel from '../../components/editor/SuggestionReviewPanel
 import '../../styles/admin-portal.css'
 import '../../styles/editor.css'
 
+const CHORDPRO_EXTENSIONS = ['.chordpro', '.pro', '.chord', '.cho', '.cpr']
+
 const BLANK_FORM = {
   title: '',
   artist: '',
@@ -253,8 +255,26 @@ function DesktopEditorPage() {
     const file = e.target.files[0]
     // Reset input so the same file can be re-imported
     e.target.value = ''
-    if (!file) return
+    if (file) importChordProFile(file)
+  }
 
+  function handleFileDragOver(e) {
+    if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+  }
+
+  function handleFileDrop(e) {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    e.stopPropagation()
+
+    const { files } = e.dataTransfer
+    if (saving || confirmDialog || files.length !== 1) return
+    const file = files[0]
+    const name = file.name.toLowerCase()
+    if (CHORDPRO_EXTENSIONS.some(extension => name.endsWith(extension))) importChordProFile(file)
+  }
+
+  function importChordProFile(file) {
     const reader = new FileReader()
     reader.onload = (ev) => {
       const text = ev.target.result
@@ -637,7 +657,11 @@ function DesktopEditorPage() {
   const deleteLabel = isAtLeast('admin') ? 'Delete Song' : 'Request Deletion'
 
   return (
-    <div className="gc-editor-page container">
+    <div
+      className="gc-editor-page container"
+      onDragOverCapture={handleFileDragOver}
+      onDropCapture={handleFileDrop}
+    >
       <Helmet>
         <title>
           {song ? `Edit: ${song.title} – GraceChords` : 'Song Editor – GraceChords'}
@@ -731,7 +755,7 @@ function DesktopEditorPage() {
         <input
           ref={importFileRef}
           type="file"
-          accept=".chordpro,.pro,.chord,.cho,.cpr"
+          accept={CHORDPRO_EXTENSIONS.join(',')}
           style={{ display: 'none' }}
           onChange={handleImportFile}
         />
