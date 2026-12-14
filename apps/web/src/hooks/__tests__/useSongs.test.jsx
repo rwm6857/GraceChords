@@ -28,6 +28,7 @@ const fullRow = {
   id: 'uuid-1',
   slug: 'abba',
   title: 'Abba',
+  created_at: '2026-12-10T21:00:00Z',
   artist: 'Alice, Bob',
   default_key: 'Am',
   tags: ['worship'],
@@ -46,13 +47,14 @@ const fullRow = {
 
 describe('useSongs', () => {
   it('normalises supabase rows into the catalog shape', async () => {
-    const { client } = mockSupabase({ data: [fullRow], error: null })
+    const { client, spies } = mockSupabase({ data: [fullRow], error: null })
     vi.doMock('../../lib/supabase', () => ({ supabase: client }))
     const { useSongs } = await import('../useSongs')
 
     const { result } = renderHook(() => useSongs())
     await waitFor(() => expect(result.current.loading).toBe(false))
 
+    expect(spies.select.mock.calls[0][0].split(/,\s*/)).toContain('created_at')
     expect(result.current.songs).toHaveLength(1)
     // Lyrics are not part of the list; they load on demand.
     expect(result.current.songs[0].chordpro_content).toBeUndefined()
@@ -62,6 +64,7 @@ describe('useSongs', () => {
       songId: 'group-1',
       language: 'tr',
       title: 'Abba',
+      addedAt: fullRow.created_at,
       originalKey: 'Am',       // default_key → originalKey
       authors: ['Alice', 'Bob'], // artist string split into an array
       country: 'US',

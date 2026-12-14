@@ -40,7 +40,7 @@ export default function Songs(){
   const { songs: itemsRaw, loading: songsLoading, error: songsError, retry: retrySongs } = useSongs()
   const { personalSongs } = usePersonalSongs()
   const catalog = useMemo(() => buildSongCatalog(itemsRaw), [itemsRaw])
-  const languageChipCodes = useMemo(() => [...new Set([
+  const libraryLanguageCodes = useMemo(() => [...new Set([
     ...catalog.allLanguages,
     ...personalSongs.filter(row => !row.published_song_id).map(row => normalizeLanguageCode(row.language)),
   ])], [catalog.allLanguages, personalSongs])
@@ -49,7 +49,7 @@ export default function Songs(){
   const [languagePreference, setLanguagePreference] = useState(() => {
     try { return localStorage.getItem(SONG_LANGUAGE_STORAGE_KEY) || '' } catch { return '' }
   })
-  const selectedLanguage = resolveLibrarySongLanguage(languageChipCodes, languagePreference, i18n.resolvedLanguage)
+  const selectedLanguage = resolveLibrarySongLanguage(libraryLanguageCodes, languagePreference, i18n.resolvedLanguage)
 
   function setLibraryLanguage(language) {
     setLanguagePreference(language)
@@ -69,7 +69,7 @@ export default function Songs(){
       })
       if (!display) continue
       const { keys, labels } = canonicalizeTags(display.tags || [], tagMap)
-      out.push({ ...display, tags: labels, tagKeys: keys, languageCount: group.languages.length })
+      out.push({ ...display, tags: labels, tagKeys: keys })
     }
 
     // The signed-in user's personal drafts, baked into the same list (sorted +
@@ -363,17 +363,20 @@ export default function Songs(){
         <link rel="canonical" href={`${SITE_URL}/songs`} />
       </Helmet>
       <div className="HomeHeader">
-        <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap'}}>
-          <h1 title={t('songs.titleTooltip')} style={{ marginBottom: 0 }}>{t('songs.title')}</h1>
-          {languageChipCodes.length > 1 ? (
-            <label className="gc-locale-picker">
-              {t('songLanguages:libraryLanguage')}
-              <select className="gc-locale-picker__select"
-                value={languageChipCodes.includes(languagePreference) ? languagePreference : ''}
-                onChange={event => setLibraryLanguage(event.target.value)}>
-                <option value="">{t('songLanguages:followApp')} · {getLanguageChipLabel(resolveLibrarySongLanguage(languageChipCodes, '', i18n.resolvedLanguage))}</option>
-                {languageChipCodes.map(code => <option key={code} value={code}>{getLanguageChipLabel(code)}</option>)}
-              </select>
+        <div className="songs-heading">
+          <h1 title={t('songs.titleTooltip')}>{t('songs.title')}</h1>
+          {libraryLanguageCodes.length > 1 ? (
+            <label className="songs-language-picker">
+              <span>{t('songLanguages:libraryLanguage')}</span>
+              <span className="gc-select">
+                <select
+                  value={libraryLanguageCodes.includes(languagePreference) ? languagePreference : ''}
+                  onChange={event => setLibraryLanguage(event.target.value)}
+                >
+                  <option value="">{t('songLanguages:followApp')} · {getLanguageChipLabel(resolveLibrarySongLanguage(libraryLanguageCodes, '', i18n.resolvedLanguage))}</option>
+                  {libraryLanguageCodes.map(code => <option key={code} value={code}>{getLanguageChipLabel(code)}</option>)}
+                </select>
+              </span>
             </label>
           ) : null}
         </div>
@@ -444,29 +447,38 @@ export default function Songs(){
               </div>
             </div>
           )) : null}
-          {results.map((s, i) => (
-            <SongCard
-              as={Link}
-              key={s.id}
-              to={s.to || `/song/${s.id}`}
-              role="option"
-              ref={(el) => (optionRefs.current[i] = el)}
-              tabIndex={i === activeIndex ? 0 : -1}
-              aria-selected={i === activeIndex}
-              className={i === activeIndex ? 'active' : ''}
-              title={s.title}
-              rightSlot={personalBadge(s) || (languageChipCodes.length > 1 ? (
-                <span className="gc-tag gc-tag--gray">
-                  {getLanguageChipLabel(s.language)}
-                  {s.languageCount > 1 ? ` · ${t('songLanguages:languages', { count: s.languageCount })}` : ''}
-                </span>
-              ) : null)}
-              subtitle={(() => {
-                const visible = filterDisplayTags(s.tags)
-                return `${s.originalKey || '—'}${visible.length ? ` • ${visible.join(', ')}` : ''}`
-              })()}
-            />
-          ))}
+          {results.map((s, i) => {
+            const visibleTags = filterDisplayTags(s.tags)
+            return (
+              <SongCard
+                as={Link}
+                key={s.id}
+                to={s.to || `/song/${s.id}`}
+                role="option"
+                ref={(el) => (optionRefs.current[i] = el)}
+                tabIndex={i === activeIndex ? 0 : -1}
+                aria-selected={i === activeIndex}
+                className={i === activeIndex ? 'active' : ''}
+                title={s.title}
+                rightSlot={personalBadge(s)}
+                subtitle={(
+                  <>
+                    <span>{s.originalKey || '—'}</span>
+                    {visibleTags.length > 0 && (
+                      <>
+                        <span aria-hidden="true">•</span>
+                        <span className="songs-card-tags">
+                          {visibleTags.map((tag, index) => (
+                            <span key={tag}>{tag}{index < visibleTags.length - 1 ? ',' : ''}</span>
+                          ))}
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
+              />
+            )
+          })}
 
 
         </div>

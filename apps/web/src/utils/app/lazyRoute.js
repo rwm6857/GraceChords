@@ -1,11 +1,10 @@
 import React from 'react'
 
-// Recovery for route chunks a newer deploy has replaced. A client running an
-// older entry bundle asks for chunk hashes the deploy no longer serves, so the
-// dynamic import fails and the route dies. Reloading pulls fresh HTML plus the
-// current chunk hashes (navigations are network-first in sw.js).
 const RELOAD_KEY = 'gc:chunkReloadAt'
+export const CHUNK_RECOVERY_PARAM = 'gc_chunk_retry'
 const RELOAD_COOLDOWN_MS = 15000
+const bootRecoveryAt = typeof window === 'undefined' ? 0 :
+  Number(new URLSearchParams(window.location.search).get(CHUNK_RECOVERY_PARAM)) || 0
 
 // A reload we started in this page's lifetime. Later callers must be told the
 // recovery is already under way rather than being sent down the cooldown path,
@@ -35,12 +34,25 @@ export function isChunkLoadError(error){
 export function reloadOnceForStaleChunk(){
   if (typeof window === 'undefined') return false
   if (reloadInFlight) return true
-  let last = 0
-  try { last = Number(window.sessionStorage.getItem(RELOAD_KEY) || 0) } catch {}
+  let last = bootRecoveryAt
+  try { last = Math.max(last, Number(window.sessionStorage.getItem(RELOAD_KEY)) || 0) } catch {}
   if (Date.now() - last < RELOAD_COOLDOWN_MS) return false
-  try { window.sessionStorage.setItem(RELOAD_KEY, String(Date.now())) } catch {}
+  return retryChunkLoad()
+}
+
+// Deep links can be served by the host's 404 redirect. Fetch the root app
+// shell directly with a fresh cache key and restore the route during bootstrap.
+export function retryChunkLoad(){
+  if (typeof window === 'undefined') return false
+  if (reloadInFlight) return true
+  const startedAt = Date.now()
+  const { href, pathname, search, hash } = window.location
+  const url = new URL('/', href)
+  url.searchParams.set('redirect', pathname + search + hash)
+  url.searchParams.set(CHUNK_RECOVERY_PARAM, String(startedAt))
+  try { window.sessionStorage.setItem(RELOAD_KEY, String(startedAt)) } catch {}
   reloadInFlight = true
-  purgeAssetCaches().then(() => window.location.reload())
+  purgeAssetCaches().then(() => window.location.replace(url.href))
   return true
 }
 
@@ -92,6 +104,9 @@ export default function lazyRoute(load){
     (mod) => (mod && mod.default
       ? mod
       : recoverOrRethrow(new Error(CHUNK_MISSING_MESSAGE))),
-    (error) => recoverOrRethrow(error),
+    (error) => {
+      if (isChunkLoadError(error)) return recoverOrRethrow(error)
+      throw error
+    },
   ))
 }

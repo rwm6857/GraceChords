@@ -95,7 +95,11 @@ describe('translation linking UI behavior', () => {
     const translatedLink = screen.getByText('Rab Bizi Gönder').closest('a')
     expect(translatedLink?.getAttribute('href')).toBe('/song/send-us-lord-tr')
 
-    fireEvent.change(screen.getByDisplayValue('Türkçe'), { target: { value: 'en' } })
+    const languagePicker = screen.getByRole('combobox', { name: 'Library language' })
+    expect(languagePicker).toHaveValue('tr')
+    expect(translatedLink).not.toHaveTextContent('Türkçe')
+
+    fireEvent.change(languagePicker, { target: { value: 'en' } })
     expect(screen.getByText('Only English').closest('a')?.getAttribute('href')).toBe('/song/only-en')
     expect(screen.queryByText('Rab Bizi Gönder')).not.toBeInTheDocument()
     expect(localStorage.getItem('pref:preferredSongLanguage')).toBe('en')

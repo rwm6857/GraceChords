@@ -1,5 +1,5 @@
 import React from 'react';
-import { isChunkLoadError } from '../utils/app/lazyRoute';
+import { isChunkLoadError, retryChunkLoad } from '../utils/app/lazyRoute';
 import { reportError } from '../utils/app/errorReporter';
 
 export default class ErrorBoundary extends React.Component {
@@ -47,10 +47,10 @@ export default class ErrorBoundary extends React.Component {
         <div className="container" style={{padding:'2rem', maxWidth: 720, margin: '0 auto'}}>
           <h1>{chunkFailed ? 'This page didn’t finish loading.' : 'Something went wrong.'}</h1>
           {chunkFailed ? (
-            <p>This usually means a weak or dropped connection. Check your signal and try again.</p>
+            <p>Try again to download a fresh copy of this page.</p>
           ) : null}
           <p>
-            <a href="#" onClick={e=>{e.preventDefault(); window.location.reload();}}>{chunkFailed ? 'Try again' : 'Reload'}</a>
+            <a href="#" onClick={e=>{e.preventDefault(); if (chunkFailed) retryChunkLoad(); else window.location.reload();}}>{chunkFailed ? 'Try again' : 'Reload'}</a>
             {' · '}
             <a href="/">Go to home page</a>
           </p>
