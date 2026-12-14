@@ -26,19 +26,28 @@ class ErrorCatcher extends React.Component {
   }
 }
 
-let reload
+let replace
+let originalLocation
 
 beforeEach(() => {
-  reload = vi.fn()
+  replace = vi.fn()
+  originalLocation = Object.getOwnPropertyDescriptor(window, 'location')
   Object.defineProperty(window, 'location', {
     configurable: true,
-    value: { ...window.location, reload },
+    value: {
+      href: 'https://gracechords.com/admin?filter=a%26b#queue',
+      pathname: '/admin',
+      search: '?filter=a%26b',
+      hash: '#queue',
+      replace,
+    },
   })
   window.sessionStorage.clear()
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
 afterEach(() => {
+  Object.defineProperty(window, 'location', originalLocation)
   vi.restoreAllMocks()
 })
 
@@ -50,7 +59,7 @@ describe('lazyRoute', () => {
     render(<Boundary><Route /></Boundary>)
 
     expect(await screen.findByText('route-content')).toBeInTheDocument()
-    expect(reload).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
   })
 
   // The reported /admin crash: Vite's __vitePreload swallows a stale-chunk
@@ -62,7 +71,11 @@ describe('lazyRoute', () => {
 
     render(<Boundary><Route /></Boundary>)
 
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+    const target = new URL(replace.mock.calls[0][0])
+    expect(target.origin + target.pathname).toBe('https://gracechords.com/')
+    expect(target.searchParams.get('redirect')).toBe('/admin?filter=a%26b#queue')
+    expect(target.searchParams.has('gc_chunk_retry')).toBe(true)
     expect(screen.queryByText(/caught:/)).not.toBeInTheDocument()
   })
 
@@ -74,7 +87,7 @@ describe('lazyRoute', () => {
 
     render(<Boundary><Route /></Boundary>)
 
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
     expect(screen.queryByText(/caught:/)).not.toBeInTheDocument()
   })
 
@@ -85,7 +98,7 @@ describe('lazyRoute', () => {
 
     render(<Boundary><First /><Second /></Boundary>)
 
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
   })
 
   // A reload that already happened and didn't help must stop looping and let
@@ -98,7 +111,30 @@ describe('lazyRoute', () => {
     render(<Boundary><Route /></Boundary>)
 
     expect(await screen.findByText(/caught: Route chunk failed to load/)).toBeInTheDocument()
-    expect(reload).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('stops automatic retries from the recovery URL without a session timestamp', async () => {
+    window.location.search = `?redirect=%2Fadmin&gc_chunk_retry=${Date.now()}`
+    // An empty session has no persisted loop guard.
+    expect(window.sessionStorage.getItem('gc:chunkReloadAt')).toBeNull()
+    const { reloadOnceForStaleChunk, retryChunkLoad } = await loadLazyRoute()
+
+    expect(reloadOnceForStaleChunk()).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+
+    expect(retryChunkLoad()).toBe(true)
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+  })
+
+  it('surfaces errors evaluating a route module without restarting the app', async () => {
+    const { default: lazyRoute } = await loadLazyRoute()
+    const Route = lazyRoute(async () => { throw new Error('Route initialization failed') })
+
+    render(<Boundary><Route /></Boundary>)
+
+    expect(await screen.findByText('caught: Route initialization failed')).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
   })
 
   // A chunk the service worker cached in a broken state would fail again after
@@ -114,14 +150,14 @@ describe('lazyRoute', () => {
         delete: async (key) => { deleted.push(key); return true },
       },
     })
-    reload.mockImplementation(() => { deletedAtReload = [...deleted] })
+    replace.mockImplementation(() => { deletedAtReload = [...deleted] })
     try {
       const { default: lazyRoute } = await loadLazyRoute()
       const Route = lazyRoute(async () => undefined)
 
       render(<Boundary><Route /></Boundary>)
 
-      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
       expect(deletedAtReload).toEqual(['gracechords-abc123'])
     } finally {
       if (originalCaches) Object.defineProperty(window, 'caches', originalCaches)
@@ -136,6 +172,6 @@ describe('lazyRoute', () => {
 
     render(<Boundary><Route /></Boundary>)
 
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
   })
 })

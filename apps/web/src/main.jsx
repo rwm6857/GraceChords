@@ -7,7 +7,7 @@ import { AuthProvider } from './hooks/useAuth'
 import { LocaleProvider } from './hooks/useLocale'
 import { SettingsProvider } from './hooks/useSettings'
 import { initTheme } from './utils/app/theme'
-import { isChunkLoadError, reloadOnceForStaleChunk } from './utils/app/lazyRoute'
+import { CHUNK_RECOVERY_PARAM, isChunkLoadError, reloadOnceForStaleChunk } from './utils/app/lazyRoute'
 import { installGlobalErrorReporting } from './utils/app/errorReporter'
 import { i18nReady } from './i18n'
 
@@ -18,8 +18,10 @@ function bootstrapRouteFromQuery(){
   const params = new URLSearchParams(search || '')
   const redirect = params.get('redirect') || params.get('r')
   if (redirect) {
-    let target = ''
-    try { target = decodeURIComponent(redirect) } catch { target = redirect }
+    let target = redirect
+    if (!params.has(CHUNK_RECOVERY_PARAM)) {
+      try { target = decodeURIComponent(redirect) } catch {}
+    }
     if (/^https?:\/\//i.test(target)) {
       try {
         const url = new URL(target)
@@ -109,25 +111,14 @@ function recoverFromMissingStylesheets(){
   }, { once: true })
 }
 
-// Recover from stale lazy-route chunks after a deploy. A client running an
-// older bundle references chunk hashes (e.g. SongbookPage-<hash>.js) that the
-// new deploy no longer serves, so the dynamic import 404s and the route dies
-// with "Something went wrong". The service worker self-heals only the entry
-// asset, not per-route chunks — so recover here by reloading once, which pulls
-// fresh HTML + the current chunk hashes (navigations are network-first in
-// sw.js). reloadOnceForStaleChunk() carries the loop guard, shared with
-// lazyRoute() so both recovery paths agree on whether a reload is under way.
+// Share the same recovery guard for Vite preload errors and failed lazy routes.
 function recoverFromStaleChunks(){
   if (typeof window === 'undefined') return
 
-  // Vite dispatches this when __vitePreload can't load a dynamically imported
-  // chunk — the canonical stale-deploy signal. preventDefault stops Vite from
-  // rethrowing (we're reloading anyway); the cost is that __vitePreload then
-  // resolves with `undefined` instead, which is why lazyRoute() has to check
-  // for a module that arrived without a default export.
+  // Suppress the rejection only while recovery is in progress. If the
+  // retry fails, let the original Vite error reach the route boundary.
   window.addEventListener('vite:preloadError', (event) => {
-    if (typeof event?.preventDefault === 'function') event.preventDefault()
-    reloadOnceForStaleChunk()
+    if (isChunkLoadError(event.payload) && reloadOnceForStaleChunk()) event.preventDefault()
   })
 
   // Backstop for failures that surface as an unhandled promise rejection.
