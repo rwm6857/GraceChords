@@ -54,9 +54,10 @@ const BLANK_FORM = {
 function ConfirmDialog({ title, body, confirmLabel, confirmVariant = 'destructive', onConfirm, onCancel }) {
   return (
     <div className="gc-unsaved-dialog">
-      <div className="gc-unsaved-dialog__box">
-        <h3 className="gc-unsaved-dialog__title">{title}</h3>
-        <p className="gc-unsaved-dialog__body">{body}</p>
+      <div className="gc-unsaved-dialog__box" role="alertdialog" aria-modal="true"
+        aria-labelledby="gc-editor-confirm-title" aria-describedby="gc-editor-confirm-body">
+        <h3 id="gc-editor-confirm-title" className="gc-unsaved-dialog__title">{title}</h3>
+        <p id="gc-editor-confirm-body" className="gc-unsaved-dialog__body">{body}</p>
         <div className="gc-unsaved-dialog__actions">
           <button type="button" className="gc-btn gc-btn--secondary" onClick={onCancel}>
             Cancel
@@ -109,6 +110,7 @@ function DesktopEditorPage() {
   const [searchResults, setSearchResults] = useState([])
   const searchTimeout = useRef(null)
   const importFileRef = useRef(null)
+  const importReader = useRef(null)
   const [showDropdown, setShowDropdown] = useState(false)
 
   // ---- Load personal draft (opened via ?p=<id>) ----
@@ -250,6 +252,8 @@ function DesktopEditorPage() {
   }
   const hasErrors = Object.keys(validationErrors).length > 0
 
+  useEffect(() => () => importReader.current?.abort(), [slugParam, personalParam, translationSlug])
+
   // ---- ChordPro file import ----
   function handleImportFile(e) {
     const file = e.target.files[0]
@@ -268,14 +272,17 @@ function DesktopEditorPage() {
     e.stopPropagation()
 
     const { files } = e.dataTransfer
-    if (saving || confirmDialog || files.length !== 1) return
+    if (files.length !== 1) return
     const file = files[0]
     const name = file.name.toLowerCase()
     if (CHORDPRO_EXTENSIONS.some(extension => name.endsWith(extension))) importChordProFile(file)
   }
 
   function importChordProFile(file) {
+    if (saving || confirmDialog) return
+    importReader.current?.abort()
     const reader = new FileReader()
+    importReader.current = reader
     reader.onload = (ev) => {
       const text = ev.target.result
       if (typeof text !== 'string') {
@@ -369,14 +376,14 @@ function DesktopEditorPage() {
 
       const imported = {
         ...BLANK_FORM,
+        language: savedFormValues.language,
+        pptx_url: savedFormValues.pptx_url,
         ...meta,
         tags: meta.tags || [],
         chordpro_content: body,
       }
 
       setFormValues(imported)
-      setSavedFormValues(BLANK_FORM)
-      setSong(null)
       setIsDirty(true)
       setSubmitted(false)
 
@@ -593,6 +600,7 @@ function DesktopEditorPage() {
       body: 'Reset all changes back to the last saved state?',
       confirmLabel: 'Discard',
       onConfirm: () => {
+        importReader.current?.abort()
         setConfirmDialog(null)
         setFormValues(savedFormValues)
         setIsDirty(false)
@@ -794,7 +802,7 @@ function DesktopEditorPage() {
             {/* Left: metadata */}
             <div className="gc-editor-page__panel gc-editor-page__panel--meta">
               <div className="gc-editor-page__panel-title">Metadata</div>
-              {song && canDirectWrite(role) && <SongTranslationControls song={song} onChange={setSong} />}
+              {song && canDirectWrite(role) && <SongTranslationControls key={song.id} song={song} setSong={setSong} />}
               <SongEditorForm
                 values={formValues}
                 onChange={handleFormChange}

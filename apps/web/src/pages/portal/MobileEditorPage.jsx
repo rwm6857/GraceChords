@@ -366,7 +366,7 @@ export default function MobileEditorPage() {
         )}
         {tab === 'details' && (
           <>
-            {song && canDirectWrite(role) && <SongTranslationControls song={song} onChange={setSong} />}
+            {song && canDirectWrite(role) && <SongTranslationControls key={song.id} song={song} setSong={setSong} />}
           <MobileDetailsTab
             values={formValues}
             onChange={handleFormChange}
