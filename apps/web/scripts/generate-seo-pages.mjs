@@ -3,8 +3,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import { marked } from 'marked'
-
-const SITE_URL = 'https://gracechords.com'
+import { fetchSongPages } from './fetch-song-pages.mjs'
+import { SONG_ROUTES_ASSET, SONG_SITE_URL as SITE_URL, songRouteIndex, songSearchText } from '../src/utils/songs/songUrls.js'
 // Resolve paths from this script's location, not process.cwd(), so the build
 // works regardless of where it is invoked from. scriptDir = apps/web/scripts.
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
@@ -54,17 +54,7 @@ if (!supabaseUrl || !supabaseServiceKey) {
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
-const { data: songs, error: songsError } = await supabase
-  .from('songs')
-  .select('title, artist, slug, updated_at')
-  .eq('is_deleted', false)
-  .eq('status', 'published')
-  .order('title')
-
-if (songsError) {
-  console.error('Supabase query failed:', songsError.message)
-  process.exit(1)
-}
+const songs = await fetchSongPages(supabase)
 
 const { data: posts, error: postsError } = await supabase
   .from('posts')
@@ -94,7 +84,8 @@ const SONG_FONT_PRELOADS = ['NotoSans-Regular-latin', 'NotoSansMono-Bold-latin']
 
 const genericDescription = 'GraceChords provides free worship chord sheets, lyrics, and resources for churches and worship teams. Open this page in GraceChords for the full experience.'
 
-await buildSongPages(songs || [])
+await buildSongPages(songs)
+await writeFile(path.join(docsDir, SONG_ROUTES_ASSET), JSON.stringify([...songRouteIndex(songs)]))
 await buildPostPages(posts || [])
 await buildShellPages([
   { path: '/about', label: 'About' },
@@ -119,15 +110,13 @@ async function buildSongPages(items){
     const slug = item?.slug
     if (!slug) continue
     const title = (item?.title || slug).trim()
-    const lyrics = ''
-    const description = buildDescription(lyrics, buildSongFallback(title))
-    const encoded = encodeURIComponent(slug)
-    const canonical = `${SITE_URL}/songs/${encoded}/`
+    const { pageTitle, description } = songSearchText(title, item.language)
+    const canonical = `${SITE_URL}${item.publicPath}`
     const ld = buildSongLd(title, canonical, item)
-    const body = buildLyricsBody(title, lyrics)
-    const html = buildSeoHtml({ title: `${title} – Lyrics & Chords | GraceChords`, description, canonical, ld, body })
+    const body = buildLyricsBody(title, '')
+    const html = buildSeoHtml({ title: pageTitle, description, canonical, ld, body, song: item })
       .replace('</head>', `    ${SONG_FONT_PRELOADS}\n  </head>`)
-    const outPath = path.join(docsDir, 'songs', encoded, 'index.html')
+    const outPath = path.join(docsDir, item.publicPath, 'index.html')
     await writeFile(outPath, html)
     count += 1
   }
@@ -210,11 +199,12 @@ async function build404Page(){
   console.log('Generated dist/404.html for deep-link redirects.')
 }
 
-function buildSeoHtml({ title, description, canonical, ld, body }){
+function buildSeoHtml({ title, description, canonical, ld, body, song }){
   let html = template
   html = replaceTitle(html, title)
   html = stripHeadTags(html)
-  html = insertHeadTags(html, { description, canonical, ld })
+  html = insertHeadTags(html, { description, canonical, ld, song })
+  if (song?.language) html = html.replace(/<html lang="[^"]*"/, `<html lang="${escapeAttr(song.language)}"`)
   html = replaceRoot(html, body)
   html = absolutizeAssetPaths(html)
   return html
@@ -235,13 +225,16 @@ function stripHeadTags(html){
     .replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi, '')
 }
 
-function insertHeadTags(html, { description, canonical, ld }){
+function insertHeadTags(html, { description, canonical, ld, song }){
   const tags = []
   if (description) {
     tags.push(`<meta name="description" content="${escapeAttr(description)}" />`)
   }
   if (canonical) {
-    tags.push(`<link rel="canonical" href="${escapeAttr(canonical)}" />`)
+    tags.push(`<link rel="canonical" href="${escapeAttr(canonical)}"${song ? ' data-rh="true"' : ''} />`)
+  }
+  for (const { language, path } of song?.alternates || []) {
+    tags.push(`<link rel="alternate" hreflang="${escapeAttr(language)}" href="${escapeAttr(SITE_URL + path)}" data-rh="true" />`)
   }
   if (ld) {
     // JSON.stringify leaves "<" alone, so a title containing "</script>" would
@@ -298,11 +291,6 @@ function collapseWhitespace(text){
   return String(text || '').replace(/\s+/g, ' ').trim()
 }
 
-function buildSongFallback(title){
-  if (!title) return genericDescription
-  return `Free worship chord sheet and lyrics for ${title}. Transposable and printable on GraceChords for worship teams and churches.`
-}
-
 function buildPostFallback(title){
   if (!title) return genericDescription
   return `${title} on GraceChords. News, guides, and worship resources for church musicians and worship teams.`
@@ -314,6 +302,7 @@ function buildSongLd(title, url, item){
     '@context': 'https://schema.org',
     '@type': 'MusicComposition',
     name: title || 'Song',
+    inLanguage: item?.language || 'en',
     url
   }
   if (artist) {

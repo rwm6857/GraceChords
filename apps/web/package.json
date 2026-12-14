@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/generate-seo-pages.mjs && node scripts/generate-sitemap.mjs",
+    "build": "vite build && node scripts/generate-seo-pages.mjs && node scripts/generate-sitemap.mjs --from-build",
     "preview": "vite preview",
     "build:bible": "node scripts/bible-xml-to-json.mjs",
     "test": "vitest",

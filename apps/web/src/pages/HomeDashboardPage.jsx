@@ -15,6 +15,7 @@ import {
   resolveGroupEntry,
   resolveInitialSongLanguage,
 } from '../utils/songs/songCatalog'
+import { songPath } from '../utils/songs/songUrls'
 import { searchSongs } from '../utils/songs/search'
 
 // Each variant's `w` descriptor comes from its filename, so the srcset can never
@@ -78,9 +79,9 @@ export default function HomeDashboard(){
     }
   }
 
-  function handleNavigateToSong(songId){
-    if (!songId) return
-    navigate(`/song/${songId}`)
+  function handleNavigateToSong(song){
+    if (!song?.id) return
+    navigate(songPath(song))
     setShowSuggestions(false)
   }
 
@@ -146,9 +147,7 @@ export default function HomeDashboard(){
     if (!songAction) return
     const song = songAction.pickSong(items || [])
     if (!song) return
-    const slug = song.id || (song.filename ? song.filename.replace(/\.chordpro$/i, '') : '')
-    if (!slug) return
-    navigate(`/song/${slug}`)
+    navigate(songPath(song))
   }
 
   function handleSetlistAction(){
@@ -183,7 +182,7 @@ export default function HomeDashboard(){
     }
     const exact = findExactMatch(val)
     if (exact) {
-      handleNavigateToSong(exact.id)
+      handleNavigateToSong(exact)
       return
     }
     navigate(`/songs?q=${encodeURIComponent(val)}`)
@@ -207,7 +206,7 @@ export default function HomeDashboard(){
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if (activeIndex >= 0 && activeIndex < suggestions.length) {
-        handleNavigateToSong(suggestions[activeIndex].id)
+        handleNavigateToSong(suggestions[activeIndex])
       } else {
         handleSubmit()
       }
@@ -370,7 +369,7 @@ export default function HomeDashboard(){
                       aria-selected={i === activeIndex}
                       className="home-sugg-item"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleNavigateToSong(s.id)}
+                      onClick={() => handleNavigateToSong(s)}
                       onMouseEnter={() => setActiveIndex(i)}
                     >
                       <span>{s.title}</span>
@@ -482,7 +481,7 @@ function SongMiniCard({ song }){
   const author = Array.isArray(song.authors) ? song.authors[0] : ''
   const key = song.originalKey ? ` (${song.originalKey})` : ''
   return (
-    <Link to={`/song/${song.id}`} className="home-mini-card tool-card">
+    <Link to={songPath(song)} className="home-mini-card tool-card">
       <div className="home-mini-card__title">
         <strong>{song.title}{key}</strong>
         {author ? <span className="home-mini-card__by"> by <span className="gc-emphasis">{author}</span></span> : null}

@@ -63,6 +63,7 @@ export default function App(){
             <Route path="/download" element={<DownloadPage />} />
             <Route path="/song/:id" element={<SongView />} />
             <Route path="/songs/:id" element={<SongView />} />
+            <Route path="/:language/songs/:id" element={<SongView />} />
             <Route path="/setlists" element={<Setlist />} />
             <Route path="/setlists/:id" element={<Setlist />} />
             <Route path="/setlist" element={<Setlist />} />

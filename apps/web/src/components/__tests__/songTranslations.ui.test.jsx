@@ -11,13 +11,13 @@ import { HelmetProvider } from 'react-helmet-async'
 const songMock = vi.hoisted(() => ({
   songs: [
     {
-      dbId: 't1', id: 'send-us-lord-en', songId: 'send-us-lord', language: 'en',
+      dbId: 't1', id: 'send-us-lord-en', song_group_id: 'send-us-lord', language: 'en',
       title: 'Send Us Lord', originalKey: 'A', tags: ['Missions'], authors: ['Test Team'],
       incomplete: false,
       chordpro_content: '{title: Send Us Lord}\n{key: A}\n{sov Verse}\n[A]Send us [D]Lord\n{eov}\n',
     },
     {
-      dbId: 't2', id: 'send-us-lord-tr', songId: 'send-us-lord', language: 'tr',
+      dbId: 't2', id: 'send-us-lord-tr', song_group_id: 'send-us-lord', language: 'tr',
       title: 'Rab Bizi Gönder', originalKey: 'A', tags: ['Missions'], authors: ['Test Team'],
       incomplete: false,
       chordpro_content: '{title: Rab Bizi Gönder}\n{key: A}\n{sov Verse}\n[A]Rab bizi [D]gönder\n[A]ıüşiçöğ [D]IÜŞİÇÖĞ\n{eov}\n',
@@ -36,11 +36,14 @@ vi.mock('../../hooks/useSongs', () => ({
   ensureSongContent: async () => {},
   songContent: (s) => s?.chordpro_content || '',
   prefetchSongContentBySlug: () => Promise.resolve(),
-  useSongs: () => ({ songs: songMock.songs, loading: false }),
+  useSongs: () => ({ songs: catalogSongs, loading: false }),
 }))
 
+import { withSongUrls } from '../../utils/songs/songUrls'
 import Songs from '../../pages/SongsPage'
 import SongView from '../../pages/SongViewPage'
+
+const catalogSongs = withSongUrls(songMock.songs)
 
 // SongView still issues HEAD/asset fetches (e.g. pptx availability). Resolve
 // them all to not-found so they don't interfere with the rendered content.
@@ -93,14 +96,14 @@ describe('translation linking UI behavior', () => {
     expect(screen.queryByText('Only English')).not.toBeInTheDocument()
 
     const translatedLink = screen.getByText('Rab Bizi Gönder').closest('a')
-    expect(translatedLink?.getAttribute('href')).toBe('/song/send-us-lord-tr')
+    expect(translatedLink?.getAttribute('href')).toBe('/tr/songs/send-us-lord-en/')
 
     const languagePicker = screen.getByRole('combobox', { name: 'Library language' })
     expect(languagePicker).toHaveValue('tr')
     expect(translatedLink).not.toHaveTextContent('Türkçe')
 
     fireEvent.change(languagePicker, { target: { value: 'en' } })
-    expect(screen.getByText('Only English').closest('a')?.getAttribute('href')).toBe('/song/only-en')
+    expect(screen.getByText('Only English').closest('a')?.getAttribute('href')).toBe('/songs/only-en/')
     expect(screen.queryByText('Rab Bizi Gönder')).not.toBeInTheDocument()
     expect(localStorage.getItem('pref:preferredSongLanguage')).toBe('en')
   })
@@ -108,9 +111,10 @@ describe('translation linking UI behavior', () => {
   it('switches to linked translation id in SongView when chart language is selected', async () => {
     render(
       <HelmetProvider>
-        <MemoryRouter initialEntries={['/song/send-us-lord-en']}>
+        <MemoryRouter initialEntries={['/en/songs/send-us-lord-en?toKey=D']}>
           <Routes>
-            <Route path="/song/:id" element={<SongView />} />
+            <Route path="/:language/songs/:id" element={<SongView />} />
+            <Route path="/songs/:id" element={<SongView />} />
           </Routes>
         </MemoryRouter>
       </HelmetProvider>
@@ -127,6 +131,17 @@ describe('translation linking UI behavior', () => {
     const sheet = document.querySelector('.songpage__sheet')
     expect(sheet).toBeTruthy()
     expect(sheet.textContent).toContain('ıüşiçöğ')
+    await waitFor(() => {
+      expect(document.querySelector('link[rel="canonical"]')?.href).toBe(
+        'https://gracechords.com/tr/songs/send-us-lord-en/',
+      )
+      expect(document.querySelector('link[hreflang="en"]')?.href).toBe(
+        'https://gracechords.com/songs/send-us-lord-en/',
+      )
+      expect(document.querySelector('link[hreflang="tr"]')?.href).toBe(
+        'https://gracechords.com/tr/songs/send-us-lord-en/',
+      )
+    })
     expect(sheet.textContent).toContain('IÜŞİÇÖĞ')
     await waitFor(() => {
       expect(localStorage.getItem('pref:preferredSongLanguage')).toBe('en')

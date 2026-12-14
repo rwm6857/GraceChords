@@ -8,6 +8,12 @@ vi.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ isLoggedIn: authMock.isLoggedIn }),
 }))
 
+vi.mock('../../hooks/useSongs', () => ({
+  useSongs: () => ({ songs: [{
+    id: 'abba_ko', language: 'ko', publicPath: '/ko/songs/abba/',
+  }] }),
+}))
+
 function renderAt(path){
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -17,6 +23,12 @@ function renderAt(path){
 }
 
 describe('EditorFab', () => {
+  test('opens the stored editor slug from a localized public URL', () => {
+    authMock.isLoggedIn = true
+    renderAt('/ko/songs/abba/')
+    expect(screen.getByRole('link', { name: /edit this song/i }))
+      .toHaveAttribute('href', '/portal/editor/abba_ko')
+  })
   afterEach(() => {
     authMock.isLoggedIn = true
   })

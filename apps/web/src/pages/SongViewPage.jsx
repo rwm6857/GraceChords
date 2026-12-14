@@ -1,6 +1,6 @@
 import { containsHangul } from '../utils/media/hangulFonts'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 // Subpath, not the package barrel: the barrel drags the ~54 KiB Bible reading
 // plan JSON into the entry chunk.
 import { fetchPersonalSongById } from '@gracechords/core/songs/personalSongsRepo'
@@ -37,6 +37,7 @@ import {
   getLanguageChipLabel,
   resolveGroupEntry,
 } from '../utils/songs/songCatalog'
+import { resolveSongRoute, SONG_SITE_URL, songPath, songSearchText } from '../utils/songs/songUrls'
 import { filterDisplayTags } from '../utils/songs/tags'
 import { countFeatureUse, useSongOpenStats } from '../lib/songStats'
 
@@ -44,7 +45,7 @@ import { countFeatureUse, useSongOpenStats } from '../lib/songStats'
 let pdfLibPromise
 let imageLibPromise
 
-const SITE_URL = 'https://gracechords.com'
+const SITE_URL = SONG_SITE_URL
 const OG_IMAGE_URL = `${SITE_URL}/favicon.ico`
 
 function buildSongSeo(entry, parsed, id){
@@ -52,11 +53,10 @@ function buildSongSeo(entry, parsed, id){
   const routeSlug = entry?.id || id || slugFromFile || 'song'
   const titleRaw = (parsed?.meta?.title || entry?.title || routeSlug || 'Song') || 'Song'
   const title = String(titleRaw).trim() || 'Song'
-  const pageTitle = `${title} – Chord Sheet & Lyrics | GraceChords`
+  const { pageTitle, description: descriptionBase } = songSearchText(title, entry?.language)
   const tags = Array.isArray(entry?.tags) ? entry.tags : []
   const isIcpSong = tags.some(t => (String(t || '')).toLowerCase() === 'icp')
-  const descriptionBase = `Free worship chord sheet and lyrics for "${title}". Transposable, printable, and formatted for worship teams at GraceChords.`
-  const description = isIcpSong
+  const description = isIcpSong && (!entry?.language || entry.language === 'en')
     ? `${descriptionBase} Frequently used in InterCP International (ICP) worship and missions contexts.`
     : descriptionBase
   const keywordParts = [
@@ -76,10 +76,7 @@ function buildSongSeo(entry, parsed, id){
     )
   }
   const keywords = keywordParts.join(', ')
-  // Trailing slash: the pre-rendered page (songs/<slug>/index.html) is served
-  // at /songs/<slug>/ (no-slash 308s there), and it and the sitemap declare
-  // that URL. A different canonical here gave crawlers two conflicting ones.
-  const url = `${SITE_URL}/songs/${encodeURIComponent(routeSlug)}/`
+  const url = `${SITE_URL}${songPath(entry || { id: routeSlug })}`
   const authors = Array.isArray(entry?.authors) ? entry.authors.filter(Boolean) : []
   const names = authors.length ? authors.join(', ') : ''
   const ld = {
@@ -107,7 +104,8 @@ function buildSongSeo(entry, parsed, id){
 
 export default function SongView(){
   const { t } = useTranslation(['song', 'songLanguages'])
-  const { id } = useParams()
+  const { id: routeSlug, language } = useParams()
+  const { pathname, search, hash } = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const requestedKey = searchParams.get('toKey')
@@ -116,10 +114,18 @@ export default function SongView(){
   const { songs, loading: songsLoading } = useSongs()
   const chordStyle = useChordStyle()
   const SONG_CATALOG = useMemo(() => buildSongCatalog(songs), [songs])
-  const catalogEntry = useMemo(() => getEntryById(SONG_CATALOG, id), [SONG_CATALOG, id])
+  const routedSong = useMemo(() => resolveSongRoute(songs, pathname), [songs, pathname])
+  const catalogEntry = getEntryById(SONG_CATALOG, routedSong?.id || (!language ? routeSlug : null))
+  const id = catalogEntry?.id || routeSlug
+  useEffect(() => {
+    if (!catalogEntry?.publicPath || personalParam || pathname === catalogEntry.publicPath) return
+    navigate(`${catalogEntry.publicPath}${search}${hash}`, { replace: true })
+  }, [catalogEntry, hash, navigate, pathname, personalParam, search])
   // Lyrics aren't in the song list. Start fetching this song's by its URL slug
   // right away, in parallel with the list, then make sure by dbId once known.
-  useEffect(() => { prefetchSongContentBySlug(id) }, [id])
+  useEffect(() => {
+    if (!language || catalogEntry) prefetchSongContentBySlug(id)
+  }, [catalogEntry, id, language])
   useSongContent(catalogEntry ? [catalogEntry] : [])
 
   // Read-only personal draft mode: /song/...?p=<personal_songs.id>. Fetched
@@ -340,7 +346,10 @@ export default function SongView(){
       <meta property="og:description" content={songSeo.description} />
       <meta property="og:url" content={songSeo.url} />
       <meta property="og:image" content={songSeo.ogImage} />
-      <link rel="canonical" href={songSeo.url} />
+      {catalogEntry && !personalParam && <link rel="canonical" href={songSeo.url} />}
+      {!personalParam && catalogEntry?.alternates?.map(({ language, path }) => (
+        <link key={language} rel="alternate" hrefLang={language} href={`${SITE_URL}${path}`} />
+      ))}
       <script type="application/ld+json">{songLdJson}</script>
     </Helmet>
   )
@@ -511,7 +520,7 @@ export default function SongView(){
     if (!next) return
     if (next.id !== entry?.id) {
       const keyQuery = explicitKey.current ? `?toKey=${encodeURIComponent(explicitKey.current)}` : ''
-      navigate(`/song/${encodeURIComponent(next.id)}${keyQuery}`)
+      navigate(`${songPath(next)}${keyQuery}`)
     }
   }
 
@@ -700,6 +709,7 @@ export default function SongView(){
       </PageHeader>
 
       <Card
+        lang={entry.language}
         className={`songpage__sheet ${(!isNarrow && twoColsView) ? 'songpage__sheet--two' : ''}`.trim()}
       >
         {(parsed.blocks || []).map((block, bi)=> (

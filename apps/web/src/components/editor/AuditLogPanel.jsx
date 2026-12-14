@@ -1,3 +1,5 @@
+import { useSongs } from '../../hooks/useSongs'
+import { songPath } from '../../utils/songs/songUrls'
 import React, { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
@@ -13,6 +15,7 @@ function formatDate(str) {
 }
 
 export default function AuditLogPanel() {
+  const { songs } = useSongs()
   const { isAtLeast } = useRole()
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(false)
@@ -142,7 +145,7 @@ export default function AuditLogPanel() {
                     </td>
                     <td>
                       {entry.song_slug ? (
-                        <Link to={`/songs/${entry.song_slug}`} style={{ color: 'var(--gc-link)' }}>
+                        <Link to={songPath(songs.find(song => song.id === entry.song_slug) || { slug: entry.song_slug })} style={{ color: 'var(--gc-link)' }}>
                           {entry.song_title || entry.song_slug}
                         </Link>
                       ) : (

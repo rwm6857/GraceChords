@@ -21,12 +21,13 @@ import {
   softDeleteSong,
 } from '@gracechords/core'
 import { useAuth } from '../../hooks/useAuth'
-import { refreshSongCatalog } from '../../hooks/useSongs'
+import { refreshSongCatalog, useSongs } from '../../hooks/useSongs'
 import { useRole } from '../../hooks/useRole'
 import { showToast } from '../../utils/app/toast'
 import SongEditorForm from '../../components/editor/SongEditorForm'
 import SongDuplicateDialog from '../../components/editor/SongDuplicateDialog'
 import useSongDuplicateCheck from '../../components/editor/useSongDuplicateCheck'
+import { songPath } from '../../utils/songs/songUrls'
 import { pptxKeyStem } from '../../utils/songs/pptxKey'
 import { isBodyDirective } from '../../utils/songs/chordproImport'
 import ChordProEditor from '../../components/editor/ChordProEditor'
@@ -73,6 +74,7 @@ function ConfirmDialog({ title, body, confirmLabel, confirmVariant = 'destructiv
 }
 
 function DesktopEditorPage() {
+  const { songs: publicSongs } = useSongs()
   const { slug: slugParam } = useParams()
   const [searchParams] = useSearchParams()
   const personalParam = searchParams.get('p')
@@ -922,7 +924,7 @@ function DesktopEditorPage() {
 
         {song && (
           <a
-            href={`/songs/${song.slug}`}
+            href={songPath(publicSongs.find(entry => entry.id === song.slug) || song)}
             className="gc-btn gc-btn--secondary"
             target="_blank"
             rel="noopener noreferrer"

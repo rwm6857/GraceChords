@@ -3,6 +3,7 @@ import { Link, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
 import { compareSongsByTitle } from '../utils/songs/sort'
+import { songPath } from '../utils/songs/songUrls'
 import { searchSongs } from '../utils/songs/search'
 // src/data/index.json is deprecated as a songs source; data now comes from Supabase via useSongs.
 import { useSongs, ensureSongContent, songContent } from '../hooks/useSongs'
@@ -453,7 +454,7 @@ export default function Songs(){
               <SongCard
                 as={Link}
                 key={s.id}
-                to={s.to || `/song/${s.id}`}
+                to={s.to || songPath(s)}
                 role="option"
                 ref={(el) => (optionRefs.current[i] = el)}
                 tabIndex={i === activeIndex ? 0 : -1}

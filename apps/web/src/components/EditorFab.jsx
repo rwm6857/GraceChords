@@ -1,5 +1,7 @@
 import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useSongs } from '../hooks/useSongs'
+import { resolveSongRoute } from '../utils/songs/songUrls'
 import { useAuth } from '../hooks/useAuth'
 import { PencilIcon } from './Icons'
 
@@ -7,20 +9,17 @@ export default function EditorFab() {
   const { isLoggedIn } = useAuth()
   const location = useLocation()
 
-  // Any signed-in user can open the editor (to submit for review; editor+ save
-  // directly). Hidden for anonymous visitors.
-  if (!isLoggedIn) return null
-
   const pathname = location.pathname
+  if (!isLoggedIn || !/^\/(?:[a-z]+\/)?songs?\/[^/]+\/?$/.test(pathname)) return null
 
-  // Hide on portal/editor pages
-  if (pathname.startsWith('/portal/editor')) return null
+  return <EditSongLink pathname={pathname} />
+}
 
-  // Detect song pages: /song/:slug or /songs/:slug
-  const songMatch = pathname.match(/^\/songs?\/([^/]+)$/)
-  if (!songMatch) return null
-
-  const slug = songMatch[1]
+function EditSongLink({ pathname }) {
+  const { songs } = useSongs()
+  const entry = resolveSongRoute(songs, pathname)
+  const slug = entry ? encodeURIComponent(entry.id) : pathname.match(/^\/songs?\/([^/]+)\/?$/)?.[1]
+  if (!slug) return null
 
   return (
     <Link
