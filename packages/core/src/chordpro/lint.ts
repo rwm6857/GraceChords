@@ -1,9 +1,8 @@
 import { parseChordProOrLegacy } from './parser'
+import { isChordSymbol } from './chordSymbol.js'
 import type { SongDoc, SongSection } from './types'
 
 export type LintWarning = { code: string; message: string; sectionIndex?: number; lineIndex?: number }
-
-const RX_CHORD_VALID = /^[A-G](?:#|b)?(?:(?:maj|min|m|dim|sus|add)?\d*)?(?:\/[A-G](?:#|b)?)?$/
 
 export function lintChordPro(rawOrDoc: string | SongDoc): LintWarning[] {
   const doc: SongDoc = typeof rawOrDoc === 'string' ? parseChordProOrLegacy(rawOrDoc) : rawOrDoc
@@ -26,7 +25,7 @@ export function lintChordPro(rawOrDoc: string | SongDoc): LintWarning[] {
         warnings.push({ code: 'warn:long_line', message: 'Very long lyric line may force downsizing.', sectionIndex: si, lineIndex: li })
       }
       ;(ln.chords || []).forEach(ch => {
-        if (!RX_CHORD_VALID.test(ch.sym)) {
+        if (!isChordSymbol(ch.sym)) {
           warnings.push({ code: 'warn:unknown_chord', message: `Suspicious chord "${ch.sym}".`, sectionIndex: si, lineIndex: li })
         }
       })

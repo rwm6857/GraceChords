@@ -106,6 +106,18 @@ var GraceChordsCore = (() => {
     };
     return rows.filter((row) => !requested || normalizeLanguageCode(row.language) === requested).map((row) => ({ row, rank: rank(row) })).sort((a, b) => a.rank - b.rank || scoreLanguage(a.row) - scoreLanguage(b.row) || compareSongsByTitle(a.row, b.row) || String(a.row.id).localeCompare(String(b.row.id)))[0]?.row ?? null;
   }
+  var HANGUL_LIBRARY_INITIALS = [..."\u3131\u3134\u3137\u3139\u3141\u3142\u3145\u3147\u3148\u314A\u314B\u314C\u314D\u314E"];
+  var HANGUL_INITIAL_GROUPS = [..."\u3131\u3131\u3134\u3137\u3137\u3139\u3141\u3142\u3142\u3145\u3145\u3147\u3148\u3148\u314A\u314B\u314C\u314D\u314E"];
+
+  // packages/core/src/chordpro/chordSymbol.js
+  var CHORD_SYMBOL = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|omit|no|m|M|ø|°|[0-9+#b-]|\([#b+\w,-]+\))*(?:\/[A-G][#b]?)?$/;
+  function optionalChordInner(symbol) {
+    const match = /^\((.+)\)$/.exec(symbol);
+    return match && CHORD_SYMBOL.test(match[1]) ? match[1] : null;
+  }
+  function isChordSymbol(symbol) {
+    return CHORD_SYMBOL.test(symbol) || optionalChordInner(symbol) !== null;
+  }
 
   // packages/core/src/chordpro/index.js
   var KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -130,6 +142,8 @@ var GraceChordsCore = (() => {
   }
   function transposeSymPrefer(sym, steps, defaultPreferFlat = false) {
     if (steps === 0) return sym;
+    const optional = optionalChordInner(sym);
+    if (optional) return "(" + transposeSymPrefer(optional, steps, defaultPreferFlat) + ")";
     if (sym.includes("/")) {
       const [r, b] = sym.split("/");
       return transposeSymPrefer(r, steps, defaultPreferFlat) + "/" + transposeSymPrefer(b, steps, defaultPreferFlat);
@@ -165,6 +179,8 @@ var GraceChordsCore = (() => {
   function symToSolfege(sym) {
     if (!sym) return sym;
     const s = String(sym);
+    const optional = optionalChordInner(s);
+    if (optional) return "(" + symToSolfege(optional) + ")";
     if (s.includes("/")) {
       const [r, b] = s.split("/");
       return symToSolfege(r) + "/" + symToSolfege(b);
@@ -427,7 +443,6 @@ var GraceChordsCore = (() => {
   }
 
   // packages/core/src/chordpro/lint.ts
-  var RX_CHORD_VALID = /^[A-G](?:#|b)?(?:(?:maj|min|m|dim|sus|add)?\d*)?(?:\/[A-G](?:#|b)?)?$/;
   function lintChordPro(rawOrDoc) {
     const doc = typeof rawOrDoc === "string" ? parseChordProOrLegacy(rawOrDoc) : rawOrDoc;
     const warnings = [];
@@ -448,7 +463,7 @@ var GraceChordsCore = (() => {
         }
         ;
         (ln.chords || []).forEach((ch) => {
-          if (!RX_CHORD_VALID.test(ch.sym)) {
+          if (!isChordSymbol(ch.sym)) {
             warnings.push({ code: "warn:unknown_chord", message: `Suspicious chord "${ch.sym}".`, sectionIndex: si, lineIndex: li });
           }
         });

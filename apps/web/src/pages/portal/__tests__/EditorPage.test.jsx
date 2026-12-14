@@ -18,6 +18,7 @@ const catalog = vi.hoisted(() => ({
   saved: new Map(),
   rpc: vi.fn(),
   insertSong: vi.fn(),
+  updateSong: vi.fn(),
 }))
 
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ session: null }) }))
@@ -50,6 +51,7 @@ vi.mock('../../../lib/supabase', () => ({
         },
         maybeSingle: async () => ({ data: readChart() }),
         single: async () => ({ data: payload ? catalog.insertSong(payload) : readChart() }),
+        upsert: row => ({ select: () => ({ single: async () => ({ data: catalog.updateSong(row) }) }) }),
         insert: row => {
           if (table === 'editor_audit_log') return Promise.resolve({})
           payload = row
@@ -70,6 +72,8 @@ beforeEach(() => {
   catalog.saved.clear()
   catalog.rpc.mockReset()
   catalog.insertSong.mockReset()
+  catalog.updateSong.mockReset()
+  delete catalog.current.alternate_titles
 })
 
 function EditorWithLocation() {
@@ -91,6 +95,19 @@ function renderEditor(slug = '') {
     </HelmetProvider>
   )
 }
+
+it('saves alternate titles on an existing catalog chart without renaming it', async () => {
+  catalog.current.alternate_titles = ['Existing Alias']
+  catalog.updateSong.mockImplementation(row => ({ ...catalog.current, ...row }))
+  renderEditor('original')
+  const aliases = await screen.findByLabelText('Alternate titles')
+  expect(aliases).toHaveValue('Existing Alias')
+  fireEvent.change(aliases, { target: { value: ' Existing Alias \nNew Alias\nNew Alias\n' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+  await waitFor(() => expect(catalog.updateSong).toHaveBeenCalledWith(expect.objectContaining({
+    slug: 'original', title: 'Original Song', alternate_titles: ['Existing Alias', 'New Alias'],
+  })))
+})
 
 it.each([
   ['', '', ''],

@@ -1,3 +1,5 @@
+import { isChordSymbol, optionalChordInner } from './chordSymbol.js'
+
 export function parseChordPro(text){
   const lines = text.replace(/\r\n/g,'\n').split('\n'); const meta={}; const blocks=[]; let current={section:'',lines:[]}
   const metaRe=/^\{\s*([^:}]+)\s*:\s*([^}]*)\s*\}\s*$/
@@ -10,7 +12,7 @@ export function parseChordPro(text){
       const tag=secMatch[1].trim();
       const bracketOnly=/^\s*\[[^\]]+\]\s*$/.test(raw);
       const chordLike=/^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G][#b]?)?$/i.test(tag);
-        if(!raw.includes('[') || (bracketOnly && !chordLike)){
+        if(!raw.includes('[') || (bracketOnly && !chordLike && !isChordSymbol(tag))){
           // Treat lines like [VERSE] as section headers rather than chords
           if(current.lines.length) blocks.push(current); current={section:tag,lines:[]}; continue
         }
@@ -46,6 +48,8 @@ export function stepsBetween(fromKey, toKey){
 export function transposeSym(sym, steps, preferFlat = false){
   // Legacy/simple behavior with a default preference; does not preserve original accidental.
   if (steps === 0) return sym
+  const optional = optionalChordInner(sym)
+  if (optional) return '(' + transposeSym(optional, steps, preferFlat) + ')'
   if(sym.includes('/')){ const [r,b]=sym.split('/'); return transposeSym(r,steps,preferFlat)+'/'+transposeSym(b,steps,preferFlat) }
   const m=sym.match(/^([A-G][#b]?)(.*)$/); if(!m) return sym
   const i=KEYS.indexOf(norm(m[1])); if(i===-1) return sym
@@ -57,6 +61,8 @@ export function transposeSym(sym, steps, preferFlat = false){
 // Preserve original accidental choice: flats stay flats, sharps stay sharps.
 export function transposeSymPrefer(sym, steps, defaultPreferFlat = false){
   if (steps === 0) return sym
+  const optional = optionalChordInner(sym)
+  if (optional) return '(' + transposeSymPrefer(optional, steps, defaultPreferFlat) + ')'
   if (sym.includes('/')){
     const [r,b] = sym.split('/')
     return transposeSymPrefer(r, steps, defaultPreferFlat) + '/' + transposeSymPrefer(b, steps, defaultPreferFlat)

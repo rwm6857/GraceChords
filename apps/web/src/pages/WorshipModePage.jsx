@@ -120,7 +120,7 @@ export default function WorshipMode(){
       if (!display) continue
       out.push({
         ...display,
-        searchTitles: group.variants.map((v) => v.title || '').filter(Boolean),
+        searchTitles: group.variants.flatMap(v => [v.title, ...(v.searchTitles || [])]).filter(Boolean),
       })
     }
     return out

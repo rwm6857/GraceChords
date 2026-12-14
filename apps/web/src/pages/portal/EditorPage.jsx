@@ -199,6 +199,7 @@ function DesktopEditorPage() {
 
       const loaded = {
         title: data.title || '',
+        alternateTitlesText: (data.alternate_titles || []).join('\n'),
         artist: data.artist || '',
         default_key: data.default_key || '',
         tempo: data.tempo || '',
@@ -515,6 +516,11 @@ function DesktopEditorPage() {
           updated_at: new Date().toISOString(),
         }
         if (publication && !isNew) upsertPayload.status = publication
+        if (!isNew && Array.isArray(song?.alternate_titles)) {
+          upsertPayload.alternate_titles = Array.from(new Set(
+            (payload.alternateTitlesText || '').split('\n').map(title => title.trim()).filter(Boolean)
+          ))
+        }
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
         const songs = supabase.from('songs')
@@ -822,6 +828,7 @@ function DesktopEditorPage() {
               )}
               <SongEditorForm
                 values={formValues}
+                showAlternateTitles={canDirectWrite(role) && !personalParam && Array.isArray(song?.alternate_titles)}
                 onChange={handleFormChange}
                 disabled={saving}
                 validationErrors={validationErrors}

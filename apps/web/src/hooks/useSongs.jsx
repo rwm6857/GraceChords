@@ -42,7 +42,7 @@ async function fetchSongs() {
   _promise = fetchSongList(supabase, {
     columns: 'id, slug, title, artist, default_key, tempo, time_signature, tags, ' +
       'country, language, youtube_id, source_filename, star_count, ' +
-      'song_group_id, legacy_setcode_order, is_deleted, has_stems, stem_slug, gracetracks_url',
+      'song_group_id, legacy_setcode_order, is_deleted, has_stems, stem_slug, gracetracks_url, search_titles',
     publishedOnly: true,
   }).then(rows => {
     if (revision !== _catalogRevision) return _cache || []
@@ -79,6 +79,7 @@ function normaliseSong(song) {
 
     // Metadata
     title: song.title,
+    searchTitles: song.search_titles || [],
     language: normalizeLanguageCode(song.language),
     originalKey: song.default_key || '',
     // Setlist rows show these in their own columns and core's summarizeSet

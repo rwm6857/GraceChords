@@ -24,6 +24,7 @@ export type Song = {
   id: string
   slug: string
   title: string
+  search_titles?: string[] | null
   artist: string | null
   language?: string | null
   song_group_id?: string | null
@@ -42,7 +43,7 @@ export type Song = {
 }
 
 const COLUMNS =
-  'id, slug, title, artist, default_key, time_signature, tags, tempo, created_at, language, song_group_id, legacy_setcode_order'
+  'id, slug, title, artist, default_key, time_signature, tags, tempo, created_at, language, song_group_id, legacy_setcode_order, search_titles'
 
 type CatalogRow = Omit<Song, 'source' | 'personalId' | 'reviewStatus'>
 type PersonalRow = {
