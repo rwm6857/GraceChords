@@ -144,6 +144,8 @@ function DesktopEditorPage() {
     if (personalParam) return // personal draft handled above
     setNotFound(false)
     setLoadingError(null)
+    setTranslationSource(null)
+    setTranslationLoading(false)
 
     if (isNewSong) {
       setSong(null)
@@ -152,7 +154,6 @@ function DesktopEditorPage() {
       setSavedFormValues(BLANK_FORM)
       setIsDirty(false)
       setSubmitted(false)
-      setTranslationSource(null)
       if (translationSlug && canDirectWrite(role)) {
         let active = true
         setTranslationLoading(true)
@@ -171,7 +172,6 @@ function DesktopEditorPage() {
           })
         return () => { active = false }
       }
-      setTranslationLoading(false)
       return
     }
 
@@ -279,7 +279,7 @@ function DesktopEditorPage() {
   }
 
   function importChordProFile(file) {
-    if (saving || confirmDialog) return
+    if (saving || confirmDialog || translationLoading) return
     importReader.current?.abort()
     const reader = new FileReader()
     importReader.current = reader
@@ -336,6 +336,7 @@ function DesktopEditorPage() {
         if (match) {
           const key = match[1].toLowerCase().trim()
           const val = (match[2] || '').trim()
+          if (!val) continue
 
           if (key === 'title') {
             meta.title = val
@@ -374,23 +375,15 @@ function DesktopEditorPage() {
         return
       }
 
-      const imported = {
-        ...BLANK_FORM,
-        language: savedFormValues.language,
-        pptx_url: savedFormValues.pptx_url,
-        ...meta,
-        tags: meta.tags || [],
-        chordpro_content: body,
-      }
-
-      setFormValues(imported)
+      setFormValues(current => ({ ...current, ...meta, chordpro_content: body }))
       setIsDirty(true)
       setSubmitted(false)
 
-      if (!meta.title) {
+      const title = meta.title || formValues.title
+      if (!title) {
         showToast('No title found — please add one before saving')
       } else {
-        showToast(`Imported: ${meta.title}`)
+        showToast(`Imported: ${title}`)
       }
     }
     reader.onerror = () => showToast('Could not read file')
@@ -439,6 +432,12 @@ function DesktopEditorPage() {
       note: note || null,
     })
     if (error) console.error('Audit log error:', error.message)
+  }
+
+  function handleAddTranslation() {
+    if (!song) return handleSave({ addTranslation: true })
+    const sourceSlug = (song.song_group_id && translationSlug) || song.slug
+    navigateWithGuard(newTranslationPath(sourceSlug))
   }
 
   // ---- Save ----
@@ -532,11 +531,21 @@ function DesktopEditorPage() {
         void refreshSongCatalog(savedSong.id)
         showToast('Song saved')
         setIsDirty(false)
+        if (addTranslation && translationSource) {
+          const form = { ...BLANK_FORM, ...translationSongForm(translationSource) }
+          setFormValues(form)
+          setSavedFormValues(form)
+          setSubmitted(false)
+          return true
+        }
+
         setSong(savedSong)
         setSavedFormValues(formValues)
 
         if (isNew && savedSong.slug) {
-          const path = addTranslation ? newTranslationPath(savedSong.slug) : `/portal/editor/${savedSong.slug}`
+          const chartPath = `/portal/editor/${encodeURIComponent(savedSong.slug)}`
+          const path = addTranslation ? newTranslationPath(savedSong.slug)
+            : translationSource ? `${chartPath}?translationOf=${encodeURIComponent(translationSource.slug)}` : chartPath
           navigate(path, { replace: true })
         }
       }
@@ -759,6 +768,7 @@ function DesktopEditorPage() {
           type="button"
           className="gc-btn gc-btn--secondary gc-btn--sm"
           onClick={() => importFileRef.current?.click()}
+          disabled={saving || translationLoading}
         >
           Import ChordPro
         </button>
@@ -807,7 +817,7 @@ function DesktopEditorPage() {
               {canDirectWrite(role) && !personalParam && (song || isNewSong) && (
                 <SongTranslationControls key={song?.id || translationSlug || '_new_'} song={song} setSong={setSong}
                   disabled={saving || translationLoading}
-                  onAdd={() => song ? navigateWithGuard(newTranslationPath(song.slug)) : handleSave({ addTranslation: true })}
+                  linkDisabled={isNewSong && Boolean(translationSlug)} onAdd={handleAddTranslation}
                   onSaveLinked={linkSourceId => handleSave({ linkSourceId })} />
               )}
               <SongEditorForm

@@ -8,12 +8,14 @@ import PortalEditorPage from '../EditorPage'
 const catalog = vi.hoisted(() => ({
   current: {
     id: 'original', slug: 'original', title: 'Original Song', language: 'en',
+    default_key: 'G', time_signature: '6/8', tags: ['Worship'],
     song_group_id: 'group', chordpro_content: '[G]Saved chart',
   },
   candidate: {
     id: 'translation', slug: 'translation', title: 'Spanish Chart', language: 'es',
     song_group_id: null,
   },
+  saved: new Map(),
   rpc: vi.fn(),
   insertSong: vi.fn(),
 }))
@@ -39,14 +41,15 @@ vi.mock('../../../lib/supabase', () => ({
     from: table => {
       let slug
       let payload
+      const readChart = () => slug === catalog.current.slug ? catalog.current : catalog.saved.get(slug)
       const query = {
         select: () => query,
         eq: (key, value) => {
           if (key === 'slug') slug = value
           return query
         },
-        maybeSingle: async () => ({ data: slug === catalog.current.slug ? catalog.current : null }),
-        single: async () => ({ data: payload ? catalog.insertSong(payload) : catalog.current }),
+        maybeSingle: async () => ({ data: readChart() }),
+        single: async () => ({ data: payload ? catalog.insertSong(payload) : readChart() }),
         insert: row => {
           if (table === 'editor_audit_log') return Promise.resolve({})
           payload = row
@@ -64,6 +67,7 @@ vi.mock('../../../lib/supabase', () => ({
 beforeEach(() => {
   catalog.current.song_group_id = 'group'
   catalog.candidate.song_group_id = null
+  catalog.saved.clear()
   catalog.rpc.mockReset()
   catalog.insertSong.mockReset()
 })
@@ -145,11 +149,15 @@ function chooseExistingTranslation(controls) {
   fireEvent.submit(dialog.getByRole('button', { name: linkExistingLabel }).form)
 }
 
-async function fillNewSong() {
+async function importChart(title, directives) {
   const chart = screen.getByPlaceholderText(/^Enter ChordPro content/)
-  const file = new File(['{title: New Song}\n{key: C}\n{lang: en}\n{tags: Praise}\n[C]New chart'], 'song.chordpro')
+  const file = new File([`{title: ${title}}\n${directives}\n[C]New chart`], 'song.chordpro')
   fireEvent.drop(chart, { dataTransfer: { types: ['Files'], files: [file] } })
-  await screen.findByDisplayValue('New Song')
+  await screen.findByDisplayValue(title)
+}
+
+function fillNewSong() {
+  return importChart('New Song', '{key: C}\n{lang: en}\n{tags: Praise}')
 }
 
 it('opens a new translation for a saved chart without saving again', async () => {
@@ -161,7 +169,11 @@ it('opens a new translation for a saved chart without saving again', async () =>
 })
 
 it('validates the blank form, then saves a new chart before opening its translation', async () => {
-  catalog.insertSong.mockImplementation(row => ({ ...row, id: 'new-song' }))
+  catalog.insertSong.mockImplementation(row => {
+    const saved = { ...row, id: 'new-song' }
+    catalog.saved.set(row.slug, saved)
+    return saved
+  })
   renderEditor()
   fireEvent.click(translationActions().getByRole('button', { name: addTranslationLabel }))
   expect(screen.getByText('Title is required')).toBeInTheDocument()
@@ -186,4 +198,53 @@ it('saves and links a new chart in one request', async () => {
     p_chart: expect.objectContaining({ title: 'New Song', language: 'en', chordpro_content: '[C]New chart' }),
   })
   expect(catalog.insertSong).not.toHaveBeenCalled()
+})
+
+it('keeps the source defaults for omitted metadata and uses file metadata when present', async () => {
+  renderEditor('_new_?translationOf=original')
+  const key = screen.getByRole('combobox', { name: /^Key/ })
+  const time = screen.getByRole('combobox', { name: 'Time Signature' })
+  await screen.findByRole('button', { name: 'Remove tag Worship' })
+  expect(key).toHaveValue('G')
+  expect(time).toHaveValue('6/8')
+  expect(translationActions().getByRole('button', { name: linkExistingLabel })).toBeDisabled()
+
+  await importChart('First Translation', '{lang: es}')
+  expect(key).toHaveValue('G')
+  expect(time).toHaveValue('6/8')
+  expect(screen.getByRole('button', { name: 'Remove tag Worship' })).toBeInTheDocument()
+
+  await importChart('Updated Translation', '{key: C}\n{time: 3/4}\n{tags: Praise}')
+  expect(key).toHaveValue('C')
+  expect(time).toHaveValue('3/4')
+  expect(screen.getByRole('button', { name: 'Remove tag Praise' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Remove tag Worship' })).not.toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('es')
+})
+
+it('keeps the original source when saving and adding successive translations', async () => {
+  catalog.rpc.mockImplementation(async (_name, { p_chart }) => {
+    const slug = p_chart.title.toLowerCase()
+    const saved = { ...p_chart, id: slug, slug, song_group_id: 'group' }
+    catalog.saved.set(slug, saved)
+    return { data: saved }
+  })
+  renderEditor('_new_?translationOf=original')
+  await screen.findByRole('button', { name: 'Remove tag Worship' })
+  await importChart('Spanish', '{lang: es}\n{key: C}\n{time: 3/4}\n{tags: Praise}')
+  fireEvent.click(screen.getByRole('button', { name: /^publish$/i }))
+  await waitFor(() => expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/spanish?translationOf=original'))
+  await screen.findByDisplayValue('Spanish')
+
+  await act(async () => fireEvent.click(translationActions().getByRole('button', { name: addTranslationLabel })))
+  expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/_new_?translationOf=original')
+  expect(screen.getByRole('combobox', { name: /^Key/ })).toHaveValue('G')
+
+  await importChart('Korean', '{lang: ko}\n{key: D}')
+  fireEvent.click(translationActions().getByRole('button', { name: addTranslationLabel }))
+  await waitFor(() => expect(screen.getByPlaceholderText('Song title')).toHaveValue(''))
+  expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/_new_?translationOf=original')
+  expect(screen.getByRole('combobox', { name: /^Key/ })).toHaveValue('G')
+  expect(screen.getByRole('combobox', { name: 'Time Signature' })).toHaveValue('6/8')
+  expect(catalog.rpc.mock.calls.map(([, args]) => args.p_source_id)).toEqual(['original', 'original'])
 })

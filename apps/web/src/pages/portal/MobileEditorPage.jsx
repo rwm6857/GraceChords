@@ -72,6 +72,8 @@ export default function MobileEditorPage() {
   // ---- Load song ----
   useEffect(() => {
     setNotFound(false)
+    setTranslationSource(null)
+    setTranslationLoading(false)
     // '_new_' is the synthetic slug used by the mobile portal FAB for new-song creation
     if (isNewSong) {
       setSong(null)
@@ -80,7 +82,6 @@ export default function MobileEditorPage() {
       setIsDirty(false)
       setSubmitted(false)
       setTab('info')
-      setTranslationSource(null)
       if (translationSlug && canDirectWrite(role)) {
         let active = true
         setTranslationLoading(true)
@@ -99,7 +100,6 @@ export default function MobileEditorPage() {
           })
         return () => { active = false }
       }
-      setTranslationLoading(false)
       return
     }
 
@@ -167,6 +167,12 @@ export default function MobileEditorPage() {
       payload_snapshot: payload || null,
       note: note || null,
     })
+  }
+
+  function handleAddTranslation() {
+    if (!song) return handleSave({ addTranslation: true })
+    const sourceSlug = (song.song_group_id && translationSlug) || song.slug
+    navigateWithGuard(newTranslationPath(sourceSlug))
   }
 
   // ---- Save — returns true on success ----
@@ -253,10 +259,21 @@ export default function MobileEditorPage() {
         void refreshSongCatalog(savedSong.id)
         showToast('Song saved')
         setIsDirty(false)
+        if (addTranslation && translationSource) {
+          const form = { ...BLANK_FORM, ...translationSongForm(translationSource) }
+          setFormValues(form)
+          setSavedFormValues(form)
+          setSubmitted(false)
+          setTab('info')
+          return true
+        }
+
         setSong(savedSong)
         setSavedFormValues(formValues)
         if (isNew && savedSong.slug && !exitAfterSave) {
-          const path = addTranslation ? newTranslationPath(savedSong.slug) : `/portal/editor/${savedSong.slug}`
+          const chartPath = `/portal/editor/${encodeURIComponent(savedSong.slug)}`
+          const path = addTranslation ? newTranslationPath(savedSong.slug)
+            : translationSource ? `${chartPath}?translationOf=${encodeURIComponent(translationSource.slug)}` : chartPath
           navigate(path, { replace: true })
         }
         return true
@@ -354,7 +371,7 @@ export default function MobileEditorPage() {
             {canDirectWrite(role) && (song || isNewSong) && (
               <SongTranslationControls key={song?.id || translationSlug || '_new_'} song={song} setSong={setSong}
                 disabled={saving || translationLoading}
-                onAdd={() => song ? navigateWithGuard(newTranslationPath(song.slug)) : handleSave({ addTranslation: true })}
+                linkDisabled={isNewSong && Boolean(translationSlug)} onAdd={handleAddTranslation}
                 onSaveLinked={linkSourceId => handleSave({ linkSourceId })} />
             )}
             <MobileInfoTab

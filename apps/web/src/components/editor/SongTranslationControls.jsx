@@ -86,7 +86,7 @@ function LinkTranslationDialog({ song, onLink, onClose }) {
   )
 }
 
-export default function SongTranslationControls({ song, setSong, onAdd, onSaveLinked, disabled }) {
+export default function SongTranslationControls({ song, setSong, onAdd, onSaveLinked, disabled, linkDisabled }) {
   const { t } = useTranslation('songLanguages')
   const [showPicker, setShowPicker] = useState(false)
   const [charts, setCharts] = useState([])
@@ -127,7 +127,7 @@ export default function SongTranslationControls({ song, setSong, onAdd, onSaveLi
     <section className="gc-editor-translation-actions" aria-label={t('translations')}>
       <div className="gc-editor-translation-actions__buttons">
         <Button size="sm" disabled={disabled || busy} onClick={onAdd}>{t('addTranslation')}</Button>
-        <Button size="sm" disabled={disabled || busy} onClick={() => setShowPicker(true)}>{t('linkExisting')}</Button>
+        <Button size="sm" disabled={disabled || busy || linkDisabled} onClick={() => setShowPicker(true)}>{t('linkExisting')}</Button>
         {groupId && (
           <Button size="sm" disabled={disabled || busy} onClick={() => link(null).catch(error => showToast(error.message))}>
             {t('unlink')}
