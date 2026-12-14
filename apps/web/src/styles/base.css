@@ -475,7 +475,7 @@ select{
   min-height: 60vh;
 }
 .HomeGrid > .gc-song-card {
-  block-size: calc(var(--space-6) * 3 + var(--space-5));
+  block-size: calc(var(--space-6) * 3 + var(--space-1));
 }
 .HomeGrid .gc-card__body {
   display: flex;
