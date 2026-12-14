@@ -1,7 +1,7 @@
 import React from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import PortalEditorPage from '../EditorPage'
 
@@ -15,6 +15,7 @@ const catalog = vi.hoisted(() => ({
     song_group_id: null,
   },
   rpc: vi.fn(),
+  insertSong: vi.fn(),
 }))
 
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ session: null }) }))
@@ -28,15 +29,29 @@ vi.mock('../../../hooks/useSongs', () => ({
   }),
   refreshSongCatalog: vi.fn(),
 }))
+vi.mock('../../../components/editor/useSongDuplicateCheck', () => ({
+  default: () => ({ confirmNewSong: async () => true, duplicateWarning: null }),
+}))
 vi.mock('../../../components/editor/SuggestionReviewPanel', () => ({ default: () => null }))
 vi.mock('../../../lib/supabase', () => ({
   supabase: {
     rpc: catalog.rpc,
-    from: () => {
+    from: table => {
+      let slug
+      let payload
       const query = {
         select: () => query,
-        eq: () => query,
-        maybeSingle: async () => ({ data: catalog.current }),
+        eq: (key, value) => {
+          if (key === 'slug') slug = value
+          return query
+        },
+        maybeSingle: async () => ({ data: slug === catalog.current.slug ? catalog.current : null }),
+        single: async () => ({ data: payload ? catalog.insertSong(payload) : catalog.current }),
+        insert: row => {
+          if (table === 'editor_audit_log') return Promise.resolve({})
+          payload = row
+          return query
+        },
         order: async () => ({
           data: [catalog.current, catalog.candidate].filter(song => song.song_group_id === 'group'),
         }),
@@ -50,13 +65,24 @@ beforeEach(() => {
   catalog.current.song_group_id = 'group'
   catalog.candidate.song_group_id = null
   catalog.rpc.mockReset()
+  catalog.insertSong.mockReset()
 })
+
+function EditorWithLocation() {
+  const { pathname, search } = useLocation()
+  return (
+    <>
+      <output aria-label="Editor location">{pathname}{search}</output>
+      <PortalEditorPage />
+    </>
+  )
+}
 
 function renderEditor(slug = '') {
   render(
     <HelmetProvider>
       <MemoryRouter initialEntries={[`/portal/editor/${slug}`]}>
-        <Routes><Route path="/portal/editor/:slug?" element={<PortalEditorPage />} /></Routes>
+        <Routes><Route path="/portal/editor/:slug?" element={<EditorWithLocation />} /></Routes>
       </MemoryRouter>
     </HelmetProvider>
   )
@@ -94,9 +120,7 @@ it.each([true, false])('links an existing chart with a grouped song open: %s', a
   })
   renderEditor('original')
   const controls = within(await screen.findByRole('region', { name: /translations/i }))
-  fireEvent.change(controls.getByRole('searchbox'), { target: { value: 'Spanish' } })
-  fireEvent.change(controls.getByRole('combobox'), { target: { value: 'translation' } })
-  fireEvent.click(controls.getByRole('button', { name: /linkExisting|link existing chart/i }))
+  chooseExistingTranslation(controls)
 
   expect(await controls.findByRole('link', { name: /Spanish Chart/ })).toHaveAttribute('href', '/portal/editor/translation')
   expect(catalog.rpc).toHaveBeenCalledWith('gc_save_song_translation', {
@@ -104,4 +128,62 @@ it.each([true, false])('links an existing chart with a grouped song open: %s', a
     p_chart_id: grouped ? 'translation' : 'original',
     p_chart: null,
   })
+})
+
+const addTranslationLabel = /addTranslation|add translation/i
+const linkExistingLabel = /linkExisting|link existing chart/i
+
+function translationActions() {
+  return within(screen.getByRole('region', { name: /translations/i }))
+}
+
+function chooseExistingTranslation(controls) {
+  fireEvent.click(controls.getByRole('button', { name: linkExistingLabel }))
+  const dialog = within(screen.getByRole('dialog', { name: linkExistingLabel }))
+  fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'Spanish' } })
+  fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'translation' } })
+  fireEvent.submit(dialog.getByRole('button', { name: linkExistingLabel }).form)
+}
+
+async function fillNewSong() {
+  const chart = screen.getByPlaceholderText(/^Enter ChordPro content/)
+  const file = new File(['{title: New Song}\n{key: C}\n{lang: en}\n{tags: Praise}\n[C]New chart'], 'song.chordpro')
+  fireEvent.drop(chart, { dataTransfer: { types: ['Files'], files: [file] } })
+  await screen.findByDisplayValue('New Song')
+}
+
+it('opens a new translation for a saved chart without saving again', async () => {
+  renderEditor('original')
+  await screen.findByDisplayValue('Original Song')
+  await act(async () => fireEvent.click(translationActions().getByRole('button', { name: addTranslationLabel })))
+  expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/_new_?translationOf=original')
+  expect(catalog.insertSong).not.toHaveBeenCalled()
+})
+
+it('validates the blank form, then saves a new chart before opening its translation', async () => {
+  catalog.insertSong.mockImplementation(row => ({ ...row, id: 'new-song' }))
+  renderEditor()
+  fireEvent.click(translationActions().getByRole('button', { name: addTranslationLabel }))
+  expect(screen.getByText('Title is required')).toBeInTheDocument()
+  expect(catalog.insertSong).not.toHaveBeenCalled()
+
+  await fillNewSong()
+  fireEvent.click(translationActions().getByRole('button', { name: addTranslationLabel }))
+  await waitFor(() => expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/_new_?translationOf=new_song'))
+  expect(catalog.insertSong).toHaveBeenCalledOnce()
+})
+
+it('saves and links a new chart in one request', async () => {
+  catalog.rpc.mockResolvedValue({ data: { ...catalog.current, slug: 'new_song' } })
+  renderEditor()
+  await fillNewSong()
+  chooseExistingTranslation(translationActions())
+
+  await waitFor(() => expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/new_song'))
+  expect(catalog.rpc).toHaveBeenCalledWith('gc_save_song_translation', {
+    p_source_id: 'translation',
+    p_chart_id: null,
+    p_chart: expect.objectContaining({ title: 'New Song', language: 'en', chordpro_content: '[C]New chart' }),
+  })
+  expect(catalog.insertSong).not.toHaveBeenCalled()
 })

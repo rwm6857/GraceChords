@@ -1,4 +1,4 @@
-.gc-song-duplicate-dialog {
+.gc-song-editor-dialog {
   color: var(--gc-text);
   background: var(--gc-surface-1);
   border: 0;
@@ -8,11 +8,11 @@
   width: min(calc(100% - var(--space-6)), 30rem);
 }
 
-.gc-song-duplicate-dialog::backdrop {
+.gc-song-editor-dialog::backdrop {
   background: var(--gc-overlay);
 }
 
-.gc-song-duplicate-dialog h2 {
+.gc-song-editor-dialog h2 {
   font-size: var(--gc-font-h2);
   margin: 0;
 }
@@ -37,9 +37,19 @@
   margin-block-end: var(--space-3);
 }
 
-.gc-song-duplicate-dialog__actions {
+.gc-song-editor-dialog__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+.gc-song-editor-dialog__picker {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+
+.gc-song-editor-dialog__picker select {
+  width: 100%;
 }

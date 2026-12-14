@@ -5,7 +5,7 @@ import MobileEditorPage from './MobileEditorPage'
 import MobilePortalPage from './MobilePortalPage'
 import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
-import SongTranslationControls from '../../components/editor/SongTranslationControls'
+import SongTranslationControls, { newTranslationPath } from '../../components/editor/SongTranslationControls'
 import { normalizeLanguageCode, translationSongForm, saveSongTranslation } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { SearchIcon } from '../../components/Icons'
@@ -442,11 +442,7 @@ function DesktopEditorPage() {
   }
 
   // ---- Save ----
-  async function handleSave({ publication = null } = {}) {
-    if (isNewSong && translationSlug && (!translationSource || translationLoading || !formValues.language)) {
-      showToast(tLanguage('chooseLanguage'))
-      return false
-    }
+  async function handleSave({ publication = null, addTranslation = false, linkSourceId = null } = {}) {
     if (saving || (personalParam ? personalId !== personalParam : !isNewSong && !song)) return
     setSubmitted(true)
 
@@ -459,9 +455,14 @@ function DesktopEditorPage() {
     }
     if (Object.keys(errors).length > 0) return
 
-    setSaving(true)
-
     const isNew = isNewSong && !personalParam
+    const sourceId = isNew ? linkSourceId || translationSource?.id : null
+    if (isNew && (linkSourceId || translationSlug) && (!sourceId || translationLoading || !formValues.language)) {
+      showToast(tLanguage('chooseLanguage'))
+      return false
+    }
+
+    setSaving(true)
     const payload = { ...formValues }
 
     try {
@@ -518,12 +519,12 @@ function DesktopEditorPage() {
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
         const songs = supabase.from('songs')
-        const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
-        const { data: savedSong, error } = translationSource && isNew
+        const { data: savedSong, error } = sourceId
           ? { data: await saveSongTranslation(supabase, {
-              sourceId: translationSource.id, chart: { ...upsertPayload, status: publication || 'published' },
+              sourceId, chart: { ...upsertPayload, status: publication || 'published' },
             }), error: null }
-          : await write.select().single()
+          : await (isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' }))
+              .select().single()
 
         if (error) { showToast(`Error saving song: ${error.message}`); return }
 
@@ -535,7 +536,8 @@ function DesktopEditorPage() {
         setSavedFormValues(formValues)
 
         if (isNew && savedSong.slug) {
-          navigate(`/portal/editor/${savedSong.slug}`, { replace: true })
+          const path = addTranslation ? newTranslationPath(savedSong.slug) : `/portal/editor/${savedSong.slug}`
+          navigate(path, { replace: true })
         }
       }
 
@@ -802,7 +804,12 @@ function DesktopEditorPage() {
             {/* Left: metadata */}
             <div className="gc-editor-page__panel gc-editor-page__panel--meta">
               <div className="gc-editor-page__panel-title">Metadata</div>
-              {song && canDirectWrite(role) && <SongTranslationControls key={song.id} song={song} setSong={setSong} />}
+              {canDirectWrite(role) && !personalParam && (song || isNewSong) && (
+                <SongTranslationControls key={song?.id || translationSlug || '_new_'} song={song} setSong={setSong}
+                  disabled={saving || translationLoading}
+                  onAdd={() => song ? navigateWithGuard(newTranslationPath(song.slug)) : handleSave({ addTranslation: true })}
+                  onSaveLinked={linkSourceId => handleSave({ linkSourceId })} />
+              )}
               <SongEditorForm
                 values={formValues}
                 onChange={handleFormChange}
