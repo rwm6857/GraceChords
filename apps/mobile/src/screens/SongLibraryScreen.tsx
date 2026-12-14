@@ -54,6 +54,12 @@ import { upsertDraft } from '../lib/drafts/draftsStore'
 type LibraryRow = Song | Song[]
 type Section = { key: string; title: string; letter: string | null; data: LibraryRow[] }
 const ALL_LANGUAGES = '@all'
+const LANGUAGE_FLAGS: Partial<Record<string, string>> = {
+  en: '🇺🇸',
+  es: '🇪🇸',
+  ko: '🇰🇷',
+  tr: '🇹🇷',
+}
 
 function compareLibraryText(a: string | null | undefined, b: string | null | undefined) {
   return songLibrarySortText(a).localeCompare(songLibrarySortText(b), undefined, {
@@ -610,7 +616,15 @@ export default function SongLibraryScreen() {
         options={[
           { value: '', label: tx('songLanguages:automatic') },
           { value: ALL_LANGUAGES, label: tx('songLanguages:all') },
-          ...languages.map(value => ({ value, label: languageOptionLabel(value, tx) })),
+          ...languages.map(value => ({
+            value,
+            label: languageOptionLabel(value, tx),
+            leading: (
+              <Text aria-hidden style={{ fontSize: t.typography.rowTitle.fontSize }}>
+                {LANGUAGE_FLAGS[value] ?? '🌐'}
+              </Text>
+            ),
+          })),
         ]}
         onSelect={value => {
           if (value !== ALL_LANGUAGES) setPreferredSongLanguage(value || null)

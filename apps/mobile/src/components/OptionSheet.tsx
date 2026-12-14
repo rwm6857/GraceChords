@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { ScrollView, TextInput } from 'react-native'
 import FormSheetShell from './FormSheetShell'
 import ListRow from './ListRow'
@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider'
 type OptionSheetProps<T extends string> = {
   visible: boolean
   title: string
-  options: { value: T; label: string; subtitle?: string }[]
+  options: { value: T; label: string; subtitle?: string; leading?: ReactNode }[]
   value: T
   onSelect: (v: T) => void
   onClose: () => void
@@ -65,6 +65,7 @@ function OptionSheetContent<T extends string>({
             key={o.value}
             title={o.label}
             subtitle={o.subtitle}
+            leading={o.leading}
             selected={o.value === value}
             isLast={i === visibleOptions.length - 1}
             accessibilityLabel={[o.label, o.subtitle].filter(Boolean).join(', ')}
