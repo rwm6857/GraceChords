@@ -31,6 +31,7 @@ export type AppDefaults = {
   /** UI language override (locale code). null = follow the device language. */
   language: string | null
   songLanguage: string | null
+  showAllLibraryLanguages: boolean
   /** Daily Word tab entry point (default 'landing'). */
   dailyWordDestination: DailyWordDestination
 }
@@ -41,6 +42,7 @@ export const DEFAULT_APP_DEFAULTS: AppDefaults = {
   keepAwake: false,
   language: null,
   songLanguage: null,
+  showAllLibraryLanguages: false,
   dailyWordDestination: 'landing',
 }
 
@@ -48,6 +50,7 @@ const THEME_KEY = 'gc.defaults.theme'
 const CHORD_STYLE_KEY = 'gc.defaults.chordStyle'
 const KEEP_AWAKE_KEY = 'gc.defaults.keepAwake'
 const SONG_LANGUAGE_KEY = 'gc.defaults.songLanguage'
+const SHOW_ALL_LIBRARY_LANGUAGES_KEY = 'gc.defaults.showAllLibraryLanguages'
 const LANGUAGE_KEY = 'gc.defaults.language'
 const DAILY_WORD_DESTINATION_KEY = 'gc.defaults.dailyWordDestination'
 
@@ -88,15 +91,17 @@ export async function hydrateDefaults(store: KVStorage): Promise<AppDefaults> {
   let keepAwake: boolean = DEFAULT_APP_DEFAULTS.keepAwake
   let language: string | null = DEFAULT_APP_DEFAULTS.language
   let songLanguage: string | null = null
+  let showAllLibraryLanguages = DEFAULT_APP_DEFAULTS.showAllLibraryLanguages
   let dailyWordDestination: DailyWordDestination = DEFAULT_APP_DEFAULTS.dailyWordDestination
   try {
-    const [rawTheme, rawChord, rawKeepAwake, rawLanguage, rawDailyWord, rawSongLanguage] = await Promise.all([
+    const [rawTheme, rawChord, rawKeepAwake, rawLanguage, rawDailyWord, rawSongLanguage, rawShowAll] = await Promise.all([
       store.getItem(THEME_KEY),
       store.getItem(CHORD_STYLE_KEY),
       store.getItem(KEEP_AWAKE_KEY),
       store.getItem(LANGUAGE_KEY),
       store.getItem(DAILY_WORD_DESTINATION_KEY),
       store.getItem(SONG_LANGUAGE_KEY),
+      store.getItem(SHOW_ALL_LIBRARY_LANGUAGES_KEY),
     ])
     if (isThemePref(rawTheme)) theme = rawTheme
     if (isChordStyle(rawChord)) chordStyle = rawChord
@@ -105,11 +110,12 @@ export async function hydrateDefaults(store: KVStorage): Promise<AppDefaults> {
     // (src/i18n/config.ts resolveLanguage), not here — the folders can change.
     if (typeof rawLanguage === 'string' && rawLanguage.trim()) language = rawLanguage.trim()
     if (rawSongLanguage) songLanguage = rawSongLanguage
+    showAllLibraryLanguages = rawShowAll === '1'
     if (isDailyWordDestination(rawDailyWord)) dailyWordDestination = rawDailyWord
   } catch {
     // Best-effort — a bad read must never crash the app; fall back to defaults.
   }
-  cache = { theme, chordStyle, keepAwake, language, songLanguage, dailyWordDestination }
+  cache = { theme, chordStyle, keepAwake, language, songLanguage, showAllLibraryLanguages, dailyWordDestination }
   emit()
   return cache
 }
@@ -148,6 +154,13 @@ export function setPreferredSongLanguage(value: string | null): void {
   emit()
   if (value == null) storage?.removeItem(SONG_LANGUAGE_KEY).catch(() => {})
   else storage?.setItem(SONG_LANGUAGE_KEY, value).catch(() => {})
+}
+
+export function setShowAllLibraryLanguages(value: boolean): void {
+  if (cache.showAllLibraryLanguages === value) return
+  cache = { ...cache, showAllLibraryLanguages: value }
+  emit()
+  storage?.setItem(SHOW_ALL_LIBRARY_LANGUAGES_KEY, value ? '1' : '0').catch(() => {})
 }
 
 export function setDefaultKeepAwake(v: boolean): void {

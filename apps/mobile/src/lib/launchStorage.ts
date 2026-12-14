@@ -1,7 +1,7 @@
 // One AsyncStorage round trip for the whole splash gate.
 //
 // The launch path hydrates eleven device-local stores before first paint, and
-// between them they read 16 keys with 16 separate getItem calls (five in
+// between them they read 18 keys with 18 separate getItem calls (seven in
 // defaults.ts alone). This module reads those — plus the one non-splash-gating
 // key that rides along (see the list below) — in a single multiGet and hands
 // back a KVStorage-shaped facade served from the result.
@@ -42,6 +42,8 @@ export const LAUNCH_STORAGE_KEYS = [
   'gc.defaults.chordStyle', // defaults.ts             → 'letters'
   'gc.defaults.keepAwake', // defaults.ts             → false ('1' is the only true)
   'gc.defaults.language', // defaults.ts             → null (follow device)
+  'gc.defaults.songLanguage', // defaults.ts          → null (follow app)
+  'gc.defaults.showAllLibraryLanguages', // defaults.ts → false
   'gc.defaults.dailyWordDestination', // defaults.ts   → 'landing'
   'gc.downloads.v1', // downloads/manifest.ts   → DEFAULT_DOWNLOADS_STATE
   'gc.songdrafts.v1', // drafts/draftsStore.ts   → DEFAULT_DRAFTS_STATE
@@ -60,7 +62,7 @@ export const LAUNCH_STORAGE_KEYS = [
   // reviewState.ts → DEFAULT_REVIEW_STATE. The odd one out: it does NOT gate the
   // splash (nothing on screen depends on it, and the review gate cannot fire
   // before the user has navigated somewhere). It rides this batch anyway rather
-  // than adding a sixteenth round trip for a key that is read on every launch.
+  // than adding a separate round trip for a key that is read on every launch.
   'gc.review.v1',
 ] as const
 

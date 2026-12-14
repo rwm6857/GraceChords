@@ -87,8 +87,12 @@ export function resolveLibrarySongLanguage(languages: string[], preference: stri
 export const HANGUL_LIBRARY_INITIALS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ']
 const HANGUL_INITIAL_GROUPS = [...'ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ']
 
+export function songLibrarySortText(text: string | null | undefined) {
+  return (text ?? '').trim().normalize('NFC').replace(/^[^\p{L}\p{N}]+/u, '')
+}
+
 export function songLibraryInitial(title: string | null | undefined) {
-  const first = (title || '').trim().normalize('NFC')[0] || ''
+  const first = songLibrarySortText(title)[0] || ''
   const hangul = first.charCodeAt(0) - 0xAC00
   if (hangul >= 0 && hangul < 11172) return HANGUL_INITIAL_GROUPS[Math.floor(hangul / 588)]
   const latin = first.normalize('NFD')[0]?.toUpperCase() || ''
