@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
-import SongTranslationControls from '../../components/editor/SongTranslationControls'
+import SongTranslationControls, { newTranslationPath } from '../../components/editor/SongTranslationControls'
 import { normalizeLanguageCode, translationSongForm, saveSongTranslation } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { submitSongSuggestion, canDirectWrite, deriveUniqueSlug } from '@gracechords/core'
@@ -66,7 +66,7 @@ export default function MobileEditorPage() {
   const [submitted, setSubmitted] = useState(false)
   const [notFound, setNotFound] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
-  const [backSheet, setBackSheet] = useState(false)
+  const [exitPath, setExitPath] = useState(null)
   const { confirmNewSong, duplicateWarning } = useSongDuplicateCheck(formValues, slugParam, translationSource?.slug)
 
   // ---- Load song ----
@@ -170,11 +170,7 @@ export default function MobileEditorPage() {
   }
 
   // ---- Save — returns true on success ----
-  async function handleSave({ exitAfterSave = false, publication = null } = {}) {
-    if (isNewSong && translationSlug && (!translationSource || translationLoading || !formValues.language)) {
-      showToast(tLanguage('chooseLanguage'))
-      return false
-    }
+  async function handleSave({ exitAfterSave = false, publication = null, addTranslation = false, linkSourceId = null } = {}) {
     if (saving || (!isNewSong && !song)) return false
     setSubmitted(true)
     const errors = {}
@@ -185,9 +181,14 @@ export default function MobileEditorPage() {
       setTab('info')
       return false
     }
-    setSaving(true)
-
     const isNew = isNewSong
+    const sourceId = isNew ? linkSourceId || translationSource?.id : null
+    if (isNew && (linkSourceId || translationSlug) && (!sourceId || translationLoading || !formValues.language)) {
+      showToast(tLanguage('chooseLanguage'))
+      return false
+    }
+
+    setSaving(true)
     const payload = { ...formValues }
 
     try {
@@ -235,12 +236,12 @@ export default function MobileEditorPage() {
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
         const songs = supabase.from('songs')
-        const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
-        const { data: savedSong, error } = translationSource && isNew
+        const { data: savedSong, error } = sourceId
           ? { data: await saveSongTranslation(supabase, {
-              sourceId: translationSource.id, chart: { ...upsertPayload, status: publication || 'published' },
+              sourceId, chart: { ...upsertPayload, status: publication || 'published' },
             }), error: null }
-          : await write.select().single()
+          : await (isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' }))
+              .select().single()
 
         if (error) {
           console.error('save song failed', error)
@@ -255,7 +256,8 @@ export default function MobileEditorPage() {
         setSong(savedSong)
         setSavedFormValues(formValues)
         if (isNew && savedSong.slug && !exitAfterSave) {
-          navigate(`/portal/editor/${savedSong.slug}`, { replace: true })
+          const path = addTranslation ? newTranslationPath(savedSong.slug) : `/portal/editor/${savedSong.slug}`
+          navigate(path, { replace: true })
         }
         return true
       }
@@ -268,24 +270,21 @@ export default function MobileEditorPage() {
     }
   }
 
-  function handleBack() {
-    if (isDirty) {
-      setBackSheet(true)
-    } else {
-      navigate('/portal/editor')
-    }
+  function navigateWithGuard(path) {
+    if (isDirty) setExitPath(path)
+    else navigate(path)
   }
 
   async function handleSaveAndExit() {
-    setBackSheet(false)
+    setExitPath(null)
     const ok = await handleSave({ exitAfterSave: true })
-    if (ok) navigate('/portal/editor')
+    if (ok) navigate(exitPath)
   }
 
   function handleDiscardAndExit() {
-    setBackSheet(false)
+    setExitPath(null)
     setIsDirty(false)
-    navigate('/portal/editor')
+    navigate(exitPath)
   }
 
   const saveLabel = saving ? 'Saving…' : (canDirectWrite(role) ? (song?.status === 'draft' || translationSource ? tLanguage('publish') : 'Save') : 'Submit')
@@ -317,7 +316,7 @@ export default function MobileEditorPage() {
 
       {/* Header */}
       <div className="gc-me-header">
-        <button type="button" className="gc-me-header__back" onClick={handleBack} aria-label="Back" disabled={saving}>
+        <button type="button" className="gc-me-header__back" onClick={() => navigateWithGuard('/portal/editor')} aria-label="Back" disabled={saving}>
           <ChevronLeftIcon size={20} />
         </button>
         <span className="gc-me-header__title">{headerTitle}</span>
@@ -351,11 +350,19 @@ export default function MobileEditorPage() {
       {/* Tab content */}
       <div className="gc-me-content">
         {tab === 'info' && (
-          <MobileInfoTab
-            values={formValues}
-            onChange={handleFormChange}
-            errors={submitted ? validationErrors : {}}
-          />
+          <>
+            {canDirectWrite(role) && (song || isNewSong) && (
+              <SongTranslationControls key={song?.id || translationSlug || '_new_'} song={song} setSong={setSong}
+                disabled={saving || translationLoading}
+                onAdd={() => song ? navigateWithGuard(newTranslationPath(song.slug)) : handleSave({ addTranslation: true })}
+                onSaveLinked={linkSourceId => handleSave({ linkSourceId })} />
+            )}
+            <MobileInfoTab
+              values={formValues}
+              onChange={handleFormChange}
+              errors={submitted ? validationErrors : {}}
+            />
+          </>
         )}
         {tab === 'lyrics' && (
           <MobileLyricsTab
@@ -365,13 +372,10 @@ export default function MobileEditorPage() {
           />
         )}
         {tab === 'details' && (
-          <>
-            {song && canDirectWrite(role) && <SongTranslationControls song={song} onChange={setSong} />}
           <MobileDetailsTab
             values={formValues}
             onChange={handleFormChange}
           />
-          </>
         )}
       </div>
 
@@ -386,8 +390,8 @@ export default function MobileEditorPage() {
 
       {/* Back with unsaved changes */}
       <MobileActionSheet
-        open={backSheet}
-        onClose={() => setBackSheet(false)}
+        open={Boolean(exitPath)}
+        onClose={() => setExitPath(null)}
         title="Unsaved Changes"
       >
         <div className="gc-me-sheet-actions">
@@ -397,7 +401,7 @@ export default function MobileEditorPage() {
           <button type="button" className="gc-btn gc-btn--destructive" onClick={handleDiscardAndExit}>
             Discard &amp; Exit
           </button>
-          <button type="button" className="gc-btn gc-btn--secondary" onClick={() => setBackSheet(false)}>
+          <button type="button" className="gc-btn gc-btn--secondary" onClick={() => setExitPath(null)}>
             Cancel
           </button>
         </div>

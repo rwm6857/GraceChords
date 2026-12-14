@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import Button from '../ui/layout-kit/Button'
-import './song-duplicate-dialog.css'
+import './song-editor-dialog.css'
 
 export default function SongDuplicateDialog({ matches, translationSourceSlug, onCancel, onContinue }) {
   const { t } = useTranslation('songLanguages')
@@ -18,7 +18,7 @@ export default function SongDuplicateDialog({ matches, translationSourceSlug, on
   return (
     <dialog
       ref={dialog}
-      className="gc-song-duplicate-dialog"
+      className="gc-song-editor-dialog gc-song-duplicate-dialog"
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       onCancel={event => { event.preventDefault(); onCancel() }}
@@ -39,7 +39,7 @@ export default function SongDuplicateDialog({ matches, translationSourceSlug, on
           )
         })}
       </ul>
-      <div className="gc-song-duplicate-dialog__actions">
+      <div className="gc-song-editor-dialog__actions">
         <Button onClick={onCancel}>Cancel</Button>
         <Button variant="primary" onClick={onContinue}>Continue Saving</Button>
       </div>

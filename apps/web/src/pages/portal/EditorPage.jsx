@@ -5,7 +5,7 @@ import MobileEditorPage from './MobileEditorPage'
 import MobilePortalPage from './MobilePortalPage'
 import { useTranslation } from 'react-i18next'
 import { Helmet } from 'react-helmet-async'
-import SongTranslationControls from '../../components/editor/SongTranslationControls'
+import SongTranslationControls, { newTranslationPath } from '../../components/editor/SongTranslationControls'
 import { normalizeLanguageCode, translationSongForm, saveSongTranslation } from '@gracechords/core'
 import { supabase } from '../../lib/supabase'
 import { SearchIcon } from '../../components/Icons'
@@ -54,9 +54,10 @@ const BLANK_FORM = {
 function ConfirmDialog({ title, body, confirmLabel, confirmVariant = 'destructive', onConfirm, onCancel }) {
   return (
     <div className="gc-unsaved-dialog">
-      <div className="gc-unsaved-dialog__box">
-        <h3 className="gc-unsaved-dialog__title">{title}</h3>
-        <p className="gc-unsaved-dialog__body">{body}</p>
+      <div className="gc-unsaved-dialog__box" role="alertdialog" aria-modal="true"
+        aria-labelledby="gc-editor-confirm-title" aria-describedby="gc-editor-confirm-body">
+        <h3 id="gc-editor-confirm-title" className="gc-unsaved-dialog__title">{title}</h3>
+        <p id="gc-editor-confirm-body" className="gc-unsaved-dialog__body">{body}</p>
         <div className="gc-unsaved-dialog__actions">
           <button type="button" className="gc-btn gc-btn--secondary" onClick={onCancel}>
             Cancel
@@ -109,6 +110,7 @@ function DesktopEditorPage() {
   const [searchResults, setSearchResults] = useState([])
   const searchTimeout = useRef(null)
   const importFileRef = useRef(null)
+  const importReader = useRef(null)
   const [showDropdown, setShowDropdown] = useState(false)
 
   // ---- Load personal draft (opened via ?p=<id>) ----
@@ -250,6 +252,8 @@ function DesktopEditorPage() {
   }
   const hasErrors = Object.keys(validationErrors).length > 0
 
+  useEffect(() => () => importReader.current?.abort(), [slugParam, personalParam, translationSlug])
+
   // ---- ChordPro file import ----
   function handleImportFile(e) {
     const file = e.target.files[0]
@@ -268,14 +272,17 @@ function DesktopEditorPage() {
     e.stopPropagation()
 
     const { files } = e.dataTransfer
-    if (saving || confirmDialog || files.length !== 1) return
+    if (files.length !== 1) return
     const file = files[0]
     const name = file.name.toLowerCase()
     if (CHORDPRO_EXTENSIONS.some(extension => name.endsWith(extension))) importChordProFile(file)
   }
 
   function importChordProFile(file) {
+    if (saving || confirmDialog) return
+    importReader.current?.abort()
     const reader = new FileReader()
+    importReader.current = reader
     reader.onload = (ev) => {
       const text = ev.target.result
       if (typeof text !== 'string') {
@@ -369,14 +376,14 @@ function DesktopEditorPage() {
 
       const imported = {
         ...BLANK_FORM,
+        language: savedFormValues.language,
+        pptx_url: savedFormValues.pptx_url,
         ...meta,
         tags: meta.tags || [],
         chordpro_content: body,
       }
 
       setFormValues(imported)
-      setSavedFormValues(BLANK_FORM)
-      setSong(null)
       setIsDirty(true)
       setSubmitted(false)
 
@@ -435,11 +442,7 @@ function DesktopEditorPage() {
   }
 
   // ---- Save ----
-  async function handleSave({ publication = null } = {}) {
-    if (isNewSong && translationSlug && (!translationSource || translationLoading || !formValues.language)) {
-      showToast(tLanguage('chooseLanguage'))
-      return false
-    }
+  async function handleSave({ publication = null, addTranslation = false, linkSourceId = null } = {}) {
     if (saving || (personalParam ? personalId !== personalParam : !isNewSong && !song)) return
     setSubmitted(true)
 
@@ -452,9 +455,14 @@ function DesktopEditorPage() {
     }
     if (Object.keys(errors).length > 0) return
 
-    setSaving(true)
-
     const isNew = isNewSong && !personalParam
+    const sourceId = isNew ? linkSourceId || translationSource?.id : null
+    if (isNew && (linkSourceId || translationSlug) && (!sourceId || translationLoading || !formValues.language)) {
+      showToast(tLanguage('chooseLanguage'))
+      return false
+    }
+
+    setSaving(true)
     const payload = { ...formValues }
 
     try {
@@ -511,12 +519,12 @@ function DesktopEditorPage() {
         if (isNew) upsertPayload.created_at = new Date().toISOString()
 
         const songs = supabase.from('songs')
-        const write = isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' })
-        const { data: savedSong, error } = translationSource && isNew
+        const { data: savedSong, error } = sourceId
           ? { data: await saveSongTranslation(supabase, {
-              sourceId: translationSource.id, chart: { ...upsertPayload, status: publication || 'published' },
+              sourceId, chart: { ...upsertPayload, status: publication || 'published' },
             }), error: null }
-          : await write.select().single()
+          : await (isNew ? songs.insert(upsertPayload) : songs.upsert(upsertPayload, { onConflict: 'slug' }))
+              .select().single()
 
         if (error) { showToast(`Error saving song: ${error.message}`); return }
 
@@ -528,7 +536,8 @@ function DesktopEditorPage() {
         setSavedFormValues(formValues)
 
         if (isNew && savedSong.slug) {
-          navigate(`/portal/editor/${savedSong.slug}`, { replace: true })
+          const path = addTranslation ? newTranslationPath(savedSong.slug) : `/portal/editor/${savedSong.slug}`
+          navigate(path, { replace: true })
         }
       }
 
@@ -593,6 +602,7 @@ function DesktopEditorPage() {
       body: 'Reset all changes back to the last saved state?',
       confirmLabel: 'Discard',
       onConfirm: () => {
+        importReader.current?.abort()
         setConfirmDialog(null)
         setFormValues(savedFormValues)
         setIsDirty(false)
@@ -794,7 +804,12 @@ function DesktopEditorPage() {
             {/* Left: metadata */}
             <div className="gc-editor-page__panel gc-editor-page__panel--meta">
               <div className="gc-editor-page__panel-title">Metadata</div>
-              {song && canDirectWrite(role) && <SongTranslationControls song={song} onChange={setSong} />}
+              {canDirectWrite(role) && !personalParam && (song || isNewSong) && (
+                <SongTranslationControls key={song?.id || translationSlug || '_new_'} song={song} setSong={setSong}
+                  disabled={saving || translationLoading}
+                  onAdd={() => song ? navigateWithGuard(newTranslationPath(song.slug)) : handleSave({ addTranslation: true })}
+                  onSaveLinked={linkSourceId => handleSave({ linkSourceId })} />
+              )}
               <SongEditorForm
                 values={formValues}
                 onChange={handleFormChange}
