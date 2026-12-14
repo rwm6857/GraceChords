@@ -34,15 +34,12 @@ export async function upsertSong(client, form, existing = {}) {
 }
 
 /**
- * Soft-delete a song (admin+ per RLS).
+ * Soft-delete a song and record the deletion (admin+).
  * @param {import('@supabase/supabase-js').SupabaseClient} client
  * @param {string} id
  */
 export async function softDeleteSong(client, id) {
-  const { error } = await client
-    .from('songs')
-    .update({ is_deleted: true, updated_at: new Date().toISOString() })
-    .eq('id', id)
+  const { error } = await client.rpc('gc_soft_delete_song', { p_song_id: id })
   if (error) throw error
 }
 
