@@ -3,7 +3,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 
-const BASE_URL = 'https://gracechords.com'
+import { fetchSongPages } from './fetch-song-pages.mjs'
+import { SONG_ROUTES_ASSET, SONG_SITE_URL as BASE_URL } from '../src/utils/songs/songUrls.js'
 // Resolve paths from this script's location, not process.cwd(). scriptDir = apps/web/scripts.
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(scriptDir, '..')                 // apps/web (dist, src)
@@ -51,17 +52,9 @@ if (!supabaseUrl || !supabaseServiceKey) {
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
-const { data: songs, error: songsError } = await supabase
-  .from('songs')
-  .select('title, artist, slug, updated_at')
-  .eq('is_deleted', false)
-  .eq('status', 'published')
-  .order('title')
-
-if (songsError) {
-  console.error('Supabase query failed:', songsError.message)
-  process.exit(1)
-}
+const songPaths = process.argv.includes('--from-build')
+  ? JSON.parse(await fs.readFile(path.join(root, 'dist', SONG_ROUTES_ASSET), 'utf8')).map(([, target]) => target)
+  : (await fetchSongPages(supabase)).map(song => song.publicPath)
 
 const { data: posts, error: postsError } = await supabase
   .from('posts')
@@ -100,11 +93,7 @@ function addUrl(path){
 
 for (const p of staticRoutes) addUrl(p)
 
-for (const song of (songs || [])) {
-  if (!song?.slug) continue
-  const loc = `/songs/${encodeSlug(song.slug)}/`
-  addUrl(loc)
-}
+for (const songPath of songPaths) addUrl(songPath)
 
 for (const post of (posts || [])) {
   if (!post?.slug) continue

@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchSongList, normalizeLanguageCode } from '@gracechords/core'
 import { supabase } from '../lib/supabase'
+import { withSongUrls } from '../utils/songs/songUrls'
 import { pptxKeyStem } from '../utils/songs/pptxKey'
 
 const STALE_MS = 5 * 60 * 1000  // revalidate after 5 minutes
@@ -46,7 +47,7 @@ async function fetchSongs() {
     publishedOnly: true,
   }).then(rows => {
     if (revision !== _catalogRevision) return _cache || []
-    _cache = rows.map(normaliseSong)
+    _cache = withSongUrls(rows.map(normaliseSong))
     _cacheTime = Date.now()
     _listeners.forEach(fn => fn(_cache))
     return _cache
