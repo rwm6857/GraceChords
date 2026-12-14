@@ -18,6 +18,7 @@ import {
   formToSongRow,
   canonicalizeForm,
   deriveUniqueSlug,
+  softDeleteSong,
 } from '@gracechords/core'
 import { useAuth } from '../../hooks/useAuth'
 import { refreshSongCatalog } from '../../hooks/useSongs'
@@ -654,16 +655,17 @@ function DesktopEditorPage() {
     } else if (isAtLeast('admin')) {
       setConfirmDialog({
         title: 'Delete song',
-        body: `Permanently delete "${song.title}"? This cannot be undone.`,
+        body: `Remove "${song.title}" from the song catalog?`,
         confirmLabel: 'Delete',
         onConfirm: async () => {
           setConfirmDialog(null)
-          const { error } = await supabase
-            .from('songs')
-            .update({ is_deleted: true })
-            .eq('id', song.id)
-          if (error) { showToast(`Error deleting song: ${error.message}`); return }
-          await writeAuditLog('deleted', song.id, song.slug, song.title, null, null)
+          try {
+            await softDeleteSong(supabase, song.id)
+          } catch (error) {
+            showToast(`Error deleting song: ${error.message}`)
+            return
+          }
+          void refreshSongCatalog(song.id)
           showToast('Song deleted')
           navigate('/portal/editor', { replace: true })
         },

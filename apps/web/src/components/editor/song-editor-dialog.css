@@ -50,6 +50,16 @@
   margin-block: var(--space-4);
 }
 
-.gc-song-editor-dialog__picker select {
-  width: 100%;
+.gc-song-editor-dialog__results {
+  max-height: 35vh;
+  overflow: auto;
+}
+
+.gc-song-editor-dialog__results label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }

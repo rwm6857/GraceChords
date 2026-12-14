@@ -4,6 +4,7 @@ import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import PortalEditorPage from '../EditorPage'
+import { refreshSongCatalog } from '../../../hooks/useSongs'
 
 const catalog = vi.hoisted(() => ({
   current: {
@@ -13,7 +14,7 @@ const catalog = vi.hoisted(() => ({
   },
   candidate: {
     id: 'translation', slug: 'translation', title: 'Spanish Chart', language: 'es',
-    song_group_id: null,
+    song_group_id: null, status: 'draft', artist: 'Grupo de Alabanza', search_titles: ['Cántico Nuevo'],
   },
   saved: new Map(),
   rpc: vi.fn(),
@@ -57,9 +58,11 @@ vi.mock('../../../lib/supabase', () => ({
           payload = row
           return query
         },
-        order: async () => ({
+        order: () => query,
+        range: async () => ({ data: [catalog.current, catalog.candidate] }),
+        then: resolve => Promise.resolve({
           data: [catalog.current, catalog.candidate].filter(song => song.song_group_id === 'group'),
-        }),
+        }).then(resolve),
       }
       return query
     },
@@ -71,6 +74,7 @@ beforeEach(() => {
   catalog.candidate.song_group_id = null
   catalog.saved.clear()
   catalog.rpc.mockReset()
+  refreshSongCatalog.mockClear()
   catalog.insertSong.mockReset()
   catalog.updateSong.mockReset()
   delete catalog.current.alternate_titles
@@ -141,7 +145,7 @@ it.each([true, false])('links an existing chart with a grouped song open: %s', a
   })
   renderEditor('original')
   const controls = within(await screen.findByRole('region', { name: /translations/i }))
-  chooseExistingTranslation(controls)
+  await chooseExistingTranslation(controls)
 
   expect(await controls.findByRole('link', { name: /Spanish Chart/ })).toHaveAttribute('href', '/portal/editor/translation')
   expect(catalog.rpc).toHaveBeenCalledWith('gc_save_song_translation', {
@@ -158,12 +162,20 @@ function translationActions() {
   return within(screen.getByRole('region', { name: /translations/i }))
 }
 
-function chooseExistingTranslation(controls) {
+async function chooseExistingTranslation(controls, currentTitle = 'Original Song') {
   fireEvent.click(controls.getByRole('button', { name: linkExistingLabel }))
   const dialog = within(screen.getByRole('dialog', { name: linkExistingLabel }))
-  fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'Spanish' } })
-  fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'translation' } })
-  fireEvent.submit(dialog.getByRole('button', { name: linkExistingLabel }).form)
+  const search = dialog.getByRole('searchbox')
+  const link = dialog.getByRole('button', { name: linkExistingLabel })
+  fireEvent.change(search, { target: { value: currentTitle } })
+  await dialog.findByRole('status')
+  expect(dialog.queryByRole('radio', { name: /Original Song/ })).not.toBeInTheDocument()
+  expect(link).toBeDisabled()
+  fireEvent.change(search, { target: { value: 'Ca\u0301ntico' } })
+  const chart = await dialog.findByRole('radio', { name: /Spanish Chart/ })
+  fireEvent.click(chart)
+  expect(chart).toBeChecked()
+  fireEvent.click(link)
 }
 
 async function importChart(title, directives) {
@@ -206,7 +218,7 @@ it('saves and links a new chart in one request', async () => {
   catalog.rpc.mockResolvedValue({ data: { ...catalog.current, slug: 'new_song' } })
   renderEditor()
   await fillNewSong()
-  chooseExistingTranslation(translationActions())
+  await chooseExistingTranslation(translationActions(), 'Unmatched title')
 
   await waitFor(() => expect(screen.getByLabelText('Editor location')).toHaveTextContent('/portal/editor/new_song'))
   expect(catalog.rpc).toHaveBeenCalledWith('gc_save_song_translation', {
@@ -264,4 +276,17 @@ it('keeps the original source when saving and adding successive translations', a
   expect(screen.getByRole('combobox', { name: /^Key/ })).toHaveValue('G')
   expect(screen.getByRole('combobox', { name: 'Time Signature' })).toHaveValue('6/8')
   expect(catalog.rpc.mock.calls.map(([, args]) => args.p_source_id)).toEqual(['original', 'original'])
+})
+
+it('soft-deletes the chart and refreshes the catalog after confirmation', async () => {
+  catalog.rpc.mockResolvedValue({ error: null })
+  renderEditor('original')
+  await screen.findByDisplayValue('Original Song')
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Song' }))
+  const confirm = screen.getByRole('alertdialog', { name: 'Delete song' })
+  expect(catalog.rpc).not.toHaveBeenCalled()
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(screen.getByLabelText('Editor location')).toHaveTextContent(/^\/portal\/editor$/))
+  expect(catalog.rpc).toHaveBeenCalledWith('gc_soft_delete_song', { p_song_id: 'original' })
+  expect(refreshSongCatalog).toHaveBeenCalledWith('original')
 })
