@@ -1,5 +1,3 @@
-import type { ImageSourcePropType } from 'react-native'
-
 // Canonical sprite ids — MUST stay in sync with SPRITE_IDS in
 // apps/web/src/components/ui/SpritePicker.jsx: the persisted value
 // (users.preferences.sprite) is shared with the web app. Duplicated here
@@ -20,7 +18,14 @@ export type SpriteId = (typeof SPRITE_IDS)[number]
 // picker whose tiles were invisible apart from the selected one's ring.
 //
 // Metro requires static require literals.
-export const SPRITE_SOURCES: Record<SpriteId, ImageSourcePropType> = {
+//
+// A bundled asset `require` resolves to a numeric asset id, which is exactly
+// what expo-image's `source` takes. Typed as that rather than React Native's
+// `ImageSourcePropType`, whose RN 0.88 union gained a readonly-array member
+// expo-image's mutable `source` type rejects (and which these never are).
+export type SpriteSource = number
+
+export const SPRITE_SOURCES: Record<SpriteId, SpriteSource> = {
   acoustic: require('../../assets/sprites/acoustic.webp'),
   bible: require('../../assets/sprites/bible.webp'),
   boba: require('../../assets/sprites/boba.webp'),

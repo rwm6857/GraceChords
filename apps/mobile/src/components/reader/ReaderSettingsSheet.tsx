@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { type ReactNode, useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import FormSheetShell from '../FormSheetShell'
 import SegmentedPill from '../SegmentedPill'
@@ -87,7 +87,7 @@ function ReaderSettingsContent({ onClose, settings, onChange }: ReaderSettingsPr
   const { t: tx } = useTranslation('reader')
   // On narrow iPhone widths the 3-option Line spacing control would collide
   // with its label, so that row stacks. 2-option rows stay inline everywhere.
-  const { width } = useWindowDimensions()
+  const [width, setWidth] = useState(0)
   const stackWide = width < 380
 
   const stepPt = (dir: 1 | -1) => {
@@ -99,7 +99,7 @@ function ReaderSettingsContent({ onClose, settings, onChange }: ReaderSettingsPr
 
   return (
     <FormSheetShell title={tx('settings.title')} onAction={onClose}>
-      <View style={{ padding: t.spacing.lg }}>
+      <View style={{ padding: t.spacing.lg }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <OverlineLabel first>{tx('settings.textSize')}</OverlineLabel>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
           <Pressable

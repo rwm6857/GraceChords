@@ -3,7 +3,7 @@
     "name": "GraceChords",
     "slug": "gracechords",
     "scheme": "gracechords",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -128,8 +128,7 @@
           "iosMicrophonePermission": "GraceChords uses the microphone only for the real-time instrument tuner. Audio is analyzed on this device to detect pitch and is never recorded, stored, or transmitted.",
           "iosBackgroundMode": false,
           "androidPermissions": ["android.permission.RECORD_AUDIO"],
-          "androidForegroundService": false,
-          "disableFFmpeg": true
+          "androidForegroundService": false
         }
       ],
       [

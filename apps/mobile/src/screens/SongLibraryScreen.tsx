@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -122,7 +122,7 @@ export default function SongLibraryScreen() {
   // Grid columns: tablet-only (tokens layout.libraryColumns), 1 on phones —
   // the single-column path renders exactly as before (no chunking at all).
   const columns = isTablet
-    ? width > height
+    ? width - insets.left - insets.right > height
       ? t.layout.libraryColumns.landscape
       : t.layout.libraryColumns.portrait
     : 1
@@ -135,7 +135,7 @@ export default function SongLibraryScreen() {
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set())
 
-  const inputRef = useRef<TextInput>(null)
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const listRef = useRef<SectionList<LibraryRow, Section>>(null)
 
   const availableTags = useMemo(() => {

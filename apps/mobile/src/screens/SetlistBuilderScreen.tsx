@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -86,7 +86,7 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
   // and refocuses, Done/return commits, an empty draft reverts.
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
-  const nameInput = useRef<TextInput>(null)
+  const nameInput = useRef<ComponentRef<typeof TextInput>>(null)
 
   const [chartEntryKey, setChartEntryKey] = useState<string | null>(null)
   const [keyIndex, setKeyIndex] = useState<number | null>(null)
@@ -596,11 +596,8 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
 
   return (
     <Screen edges={['top', 'left', 'right', 'bottom']}>
-      {isTablet ? (
-        // Tablet list-detail split: searchable library pane (~1/3) with
-        // tap-to-add, the existing builder (~2/3) on the right. Ratio from
-        // tokens layout.split.
-        <View style={{ flex: 1, flexDirection: 'row' }}>
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        {isTablet ? (
           <View
             style={{
               flex: t.layout.split.list,
@@ -615,11 +612,9 @@ export default function SetlistBuilderScreen({ setlistId }: { setlistId: string 
               loading={songsLoading}
             />
           </View>
-          <View style={{ flex: t.layout.split.detail }}>{builderPane}</View>
-        </View>
-      ) : (
-        builderPane
-      )}
+        ) : null}
+        <View style={{ flex: isTablet ? t.layout.split.detail : 1 }}>{builderPane}</View>
+      </View>
 
       {/* Sheets */}
       <KeyPickerSheet

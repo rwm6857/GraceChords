@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useWindowDimensions } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { maxColumnsFor, type ColumnCount } from './columnCapacity'
 import { setColumns, useColumns } from './viewerPrefs'
 import type { ColumnPlan } from './columnLayout'
@@ -10,8 +11,8 @@ import type { ColumnPlan } from './columnLayout'
 // once instead of being duplicated and drifting.
 
 type Args = {
-  /** Measured height of the chart area (inside the screen's safe area). */
-  chartAreaH: number
+  /** Measured chart viewport inside the screen's safe area. */
+  chartArea: { width: number; height: number }
   /** Measured height of the floating header overlay. */
   headerH: number
   /** Horizontal padding applied on each side of the chart. */
@@ -46,7 +47,7 @@ export type ChartAutoFit = {
 }
 
 export function useChartAutoFit({
-  chartAreaH,
+  chartArea,
   headerH,
   horizontalPadding,
   columnGap,
@@ -54,7 +55,9 @@ export function useChartAutoFit({
   chromeVisible,
 }: Args): ChartAutoFit {
   const { width, height } = useWindowDimensions()
-  const contentWidth = Math.max(0, width - horizontalPadding * 2)
+  const { left, right } = useSafeAreaInsets()
+  const viewportWidth = chartArea.width || width - left - right
+  const contentWidth = Math.max(0, viewportWidth - horizontalPadding * 2)
   const maxColumns = maxColumnsFor(Math.min(width, height), contentWidth, columnGap)
   const preferred = useColumns()
   const columns = Math.min(preferred, maxColumns) as ColumnCount
@@ -81,8 +84,8 @@ export function useChartAutoFit({
     fontAuto: manualScale == null,
     onFontScale: setManualScale,
     onPlan,
-    viewportHeight: Math.max(0, chartAreaH - headerH - topGap),
-    viewportHeightChromeHidden: Math.max(0, chartAreaH - topGap),
+    viewportHeight: Math.max(0, chartArea.height - headerH - topGap),
+    viewportHeightChromeHidden: Math.max(0, chartArea.height - topGap),
     paddingTop,
   }
 }

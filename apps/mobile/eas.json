@@ -35,7 +35,8 @@
         "EXPO_PUBLIC_BUILD_PROFILE": "production"
       },
       "ios": {
-        "resourceClass": "m-medium"
+        "resourceClass": "m-medium",
+        "image": "macos-tahoe-26.6-xcode-27.2"
       },
       "android": {
         "buildType": "app-bundle"

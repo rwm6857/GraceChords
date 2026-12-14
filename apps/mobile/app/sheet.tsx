@@ -78,7 +78,12 @@ export default function SheetRoute() {
           Sheet content must not add insets.bottom of its own. */}
       <View
         collapsable={false}
-        style={{ backgroundColor: t.colors.surface, paddingBottom: insets.bottom }}
+        style={{
+          backgroundColor: t.colors.surface,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        }}
       >
         {/* iOS renders null here — no view, no layout node — so UIKit's own
             grabber stays the only one and the wrapper keeps exactly the single

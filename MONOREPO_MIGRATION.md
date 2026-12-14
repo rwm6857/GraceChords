@@ -95,7 +95,7 @@ paths are available. Apply these in **Pages → Settings → Builds & deployment
 | **Build output directory** | `dist`  *(relative to root directory → `apps/web/dist`)* |
 | **Functions** | auto-detected at `apps/web/functions/` (it sits at the root directory) |
 | **Env vars** | Production is unchanged — already set in Pages → Variables (`VITE_*`, `SUPABASE_SERVICE_ROLE_KEY`, `VITE_R2_PUBLIC_URL`/`BIBLE_CDN_URL`, bot tokens). **Preview is a separate set and is not inherited** — see [Preview environment variables](#preview-environment-variables) below. |
-| **Node version** | ensure 20.19+ or 22.12+ (Vite 7's `engines`). CF V3 default is fine; pin via `NODE_VERSION` env or a `.node-version` file if a build picks an older Node. |
+| **Node version** | Use Node 22.13+ for the workspace install (Expo SDK 58 / RN 0.88). The Pages build root is pinned by `apps/web/.node-version`; any Pages `NODE_VERSION` override must meet the same minimum. |
 
 **Why this build command.** Root directory must be `apps/web` so CF finds
 `functions/` and the `dist/` output there. But the npm **lockfile and the

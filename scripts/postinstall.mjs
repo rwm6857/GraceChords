@@ -1,7 +1,9 @@
 // Robust postinstall runner for patch-package.
 //
-// The root postinstall applies patches (currently a mobile-only React Native
-// gradle-plugin patch). Running the bare `patch-package` binary relies on
+// The root postinstall applies patches. There are none at the moment: the
+// gradle-plugin and expo-router patches were deleted with the Expo SDK 58
+// upgrade, since upstream fixed both. With no patches/ directories it does
+// nothing. Running the bare `patch-package` binary relies on
 // npm having linked node_modules/.bin/patch-package. Some deploy environments
 // (e.g. Cloudflare Pages, which restores a node_modules cache before running
 // `npm install`) do not reliably re-create that bin symlink, so the bare

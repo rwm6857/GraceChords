@@ -113,6 +113,19 @@ export function makeVerseId({ book, refKey, translation = DEFAULT_BIBLE_TRANSLAT
   return `v:${tid}|${book} ${refKey}`.trim()
 }
 
+/**
+ * Explicit return type, so callers type-check the same under every TypeScript
+ * version. Left to inference, TS ≤5.9 padded the `{ error }` branch with the
+ * success fields as optional `undefined`, and TS 6 stopped doing that. Every
+ * caller reading `.id`/`.segments`/`.refDisplay` after an `.error` check then
+ * failed to compile. Spelling the padding out keeps the old shape exactly.
+ *
+ * @typedef {{ error: string, translation?: undefined, book?: undefined, bookNumber?: undefined, ref?: undefined, refDisplay?: undefined, refKey?: undefined, id?: undefined, segments?: undefined }} VerseReferenceError
+ * @typedef {{ error?: undefined, translation: string, book: string, bookNumber: number | undefined, ref: string, refDisplay: string, refKey: string, id: string, segments: any[] }} ParsedVerseReference
+ * @param {unknown} raw
+ * @param {{ translation?: string }} [options]
+ * @returns {VerseReferenceError | ParsedVerseReference}
+ */
 export function parseVerseReference(raw, options = {}){
   const input = String(raw || '').trim()
   if (!input) return { error: 'Enter a verse reference.' }

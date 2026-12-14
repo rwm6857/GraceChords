@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -49,10 +48,9 @@ import { actionFailureMessage } from '../lib/errors'
 export default function SongEditorScreen() {
   const t = useTheme()
   const router = useRouter()
-  const { t: tx } = useTranslation(['songLanguages', 'common'])
+  const { t: tx } = useTranslation(['songLanguages', 'common', 'errors'])
   const { draftId } = useLocalSearchParams<{ draftId: string }>()
   const { role } = useUserRole()
-  const { t: tx } = useTranslation('errors')
   const draft = useSongDraft(draftId as string, role)
   const { form, setField, errors, hasErrors, busy, canPublish } = draft
 
