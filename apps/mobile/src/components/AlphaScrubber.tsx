@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { PanResponder, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { useTheme } from '../theme/ThemeProvider'
@@ -25,6 +25,8 @@ export default function AlphaScrubber({
   alphabet?: readonly string[]
 }) {
   const t = useTheme()
+  const [availableHeight, setAvailableHeight] = useState(0)
+  const lineHeight = availableHeight > 0 ? Math.min(15, availableHeight / alphabet.length) : 15
 
   // Refs so the once-created PanResponder always sees the latest props/measure.
   const heightRef = useRef(0)
@@ -82,6 +84,7 @@ export default function AlphaScrubber({
   return (
     <View
       pointerEvents="box-none"
+      onLayout={(e) => setAvailableHeight(e.nativeEvent.layout.height)}
       style={{
         position: 'absolute',
         right: 2,
@@ -105,10 +108,12 @@ export default function AlphaScrubber({
             return (
               <Text
                 key={letter}
+                allowFontScaling={false}
                 style={{
-                  fontSize: 11,
+                  fontSize: Math.min(11, lineHeight * 0.8),
                   fontWeight: '600',
-                  lineHeight: 15,
+                  lineHeight,
+                  includeFontPadding: false,
                   textAlign: 'center',
                   color: active ? t.colors.textAccent : t.colors.off,
                 }}

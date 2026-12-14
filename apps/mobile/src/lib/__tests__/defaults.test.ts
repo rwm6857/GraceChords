@@ -10,6 +10,7 @@ import {
   setDefaultKeepAwake,
   setDefaultLanguage,
   setDefaultTheme,
+  setShowAllLibraryLanguages,
   type KVStorage,
 } from '../defaults'
 
@@ -27,7 +28,7 @@ describe('defaults store', () => {
   it('falls back to DEFAULT_APP_DEFAULTS when nothing is stored', async () => {
     await hydrateDefaults(memoryStorage())
     expect(getDefaultsSnapshot()).toEqual(DEFAULT_APP_DEFAULTS)
-    expect(getDefaultsSnapshot()).toEqual({ theme: 'system', chordStyle: 'letters', keepAwake: false, language: null, songLanguage: null, dailyWordDestination: 'landing' })
+    expect(getDefaultsSnapshot()).toEqual({ theme: 'system', chordStyle: 'letters', keepAwake: false, language: null, songLanguage: null, showAllLibraryLanguages: false, dailyWordDestination: 'landing' })
   })
 
   it('ignores invalid stored values and uses fallbacks', async () => {
@@ -44,7 +45,7 @@ describe('defaults store', () => {
     setDefaultKeepAwake(true)
     setDefaultLanguage('tr')
 
-    expect(getDefaultsSnapshot()).toEqual({ theme: 'dark', chordStyle: 'solfege', keepAwake: true, language: 'tr', songLanguage: null, dailyWordDestination: 'landing' })
+    expect(getDefaultsSnapshot()).toEqual({ theme: 'dark', chordStyle: 'solfege', keepAwake: true, language: 'tr', songLanguage: null, showAllLibraryLanguages: false, dailyWordDestination: 'landing' })
     expect(s.store.get('gc.defaults.theme')).toBe('dark')
     expect(s.store.get('gc.defaults.chordStyle')).toBe('solfege')
     expect(s.store.get('gc.defaults.keepAwake')).toBe('1')
@@ -73,7 +74,22 @@ describe('defaults store', () => {
     expect(getDefaultsSnapshot()).toEqual(DEFAULT_APP_DEFAULTS)
 
     await hydrateDefaults(s)
-    expect(getDefaultsSnapshot()).toEqual({ theme: 'light', chordStyle: 'solfege', keepAwake: true, language: null, songLanguage: null, dailyWordDestination: 'landing' })
+    expect(getDefaultsSnapshot()).toEqual({ theme: 'light', chordStyle: 'solfege', keepAwake: true, language: null, songLanguage: null, showAllLibraryLanguages: false, dailyWordDestination: 'landing' })
+  })
+
+  it('remembers All in the library alongside the preferred chart language', async () => {
+    const store = memoryStorage({ 'gc.defaults.songLanguage': 'es' })
+    await hydrateDefaults(store)
+    expect(getDefaultsSnapshot().showAllLibraryLanguages).toBe(false)
+
+    setShowAllLibraryLanguages(true)
+    await hydrateDefaults(store)
+    expect(getDefaultsSnapshot().showAllLibraryLanguages).toBe(true)
+    expect(getDefaultsSnapshot().songLanguage).toBe('es')
+
+    setShowAllLibraryLanguages(false)
+    await hydrateDefaults(store)
+    expect(getDefaultsSnapshot().showAllLibraryLanguages).toBe(false)
   })
 
   it('hydrates dailyWordDestination, defaults it to landing, and ignores invalid values', async () => {
@@ -133,7 +149,7 @@ describe('resolveThemeMode', () => {
 
 describe('initialChordStyle', () => {
   it('seeds the viewer from the stored default', () => {
-    expect(initialChordStyle({ theme: 'system', chordStyle: 'solfege', keepAwake: false, language: null, songLanguage: null, dailyWordDestination: 'landing' })).toBe('solfege')
-    expect(initialChordStyle({ theme: 'system', chordStyle: 'letters', keepAwake: false, language: null, songLanguage: null, dailyWordDestination: 'landing' })).toBe('letters')
+    expect(initialChordStyle({ theme: 'system', chordStyle: 'solfege', keepAwake: false, language: null, songLanguage: null, showAllLibraryLanguages: false, dailyWordDestination: 'landing' })).toBe('solfege')
+    expect(initialChordStyle({ theme: 'system', chordStyle: 'letters', keepAwake: false, language: null, songLanguage: null, showAllLibraryLanguages: false, dailyWordDestination: 'landing' })).toBe('letters')
   })
 })

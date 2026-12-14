@@ -1,5 +1,7 @@
 {
   "_meta": { "reviewer": "", "reviewedAt": "", "needsReview": true },
+  "automatic": "Automático",
+  "all": "Todos",
   "allLanguages": "Todos los idiomas",
   "libraryLanguage": "Idioma de la biblioteca",
   "preferredLanguage": "Idioma preferido de las canciones",

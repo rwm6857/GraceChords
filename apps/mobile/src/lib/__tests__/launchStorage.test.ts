@@ -51,11 +51,11 @@ function makeStore(seed: Record<string, string> = {}) {
 }
 
 describe('LAUNCH_STORAGE_KEYS', () => {
-  // 16 splash-gating keys plus gc.review.v1, which rides the same batch without
+  // 18 splash-gating keys plus gc.review.v1, which rides the same batch without
   // gating first paint (see the list's own comment in launchStorage.ts).
-  it('covers the 17 keys read at launch', () => {
-    expect(LAUNCH_STORAGE_KEYS).toHaveLength(17)
-    expect(new Set(LAUNCH_STORAGE_KEYS).size).toBe(17)
+  it('covers the 19 keys read at launch', () => {
+    expect(LAUNCH_STORAGE_KEYS).toHaveLength(19)
+    expect(new Set(LAUNCH_STORAGE_KEYS).size).toBe(19)
   })
 })
 
