@@ -608,8 +608,8 @@ export default function SongLibraryScreen() {
         title={tx('songLanguages:libraryLanguage')}
         value={showAllLibraryLanguages ? ALL_LANGUAGES : songLanguage && languages.includes(songLanguage) ? songLanguage : ''}
         options={[
-          { value: ALL_LANGUAGES, label: tx('songLanguages:allLanguages') },
-          { value: '', label: tx('songLanguages:followApp') },
+          { value: '', label: tx('songLanguages:automatic') },
+          { value: ALL_LANGUAGES, label: tx('songLanguages:all') },
           ...languages.map(value => ({ value, label: languageOptionLabel(value, tx) })),
         ]}
         onSelect={value => {
