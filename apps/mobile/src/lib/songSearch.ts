@@ -20,7 +20,8 @@ export const TAG_MATCH = 1
  * Lower is higher priority: title (0) before tag-only (1).
  */
 export function songMatchRank(song: Song, query: string): number | null {
-  if (song.title.normalize('NFC').toLowerCase().includes(query.normalize('NFC'))) return TITLE_MATCH
+  const normalized = query.normalize('NFC')
+  if ([song.title, ...(song.search_titles || [])].some(title => title.normalize('NFC').toLowerCase().includes(normalized))) return TITLE_MATCH
   const tags = song.tags ?? []
   for (const tag of tags) {
     if (tag.toLowerCase().includes(query)) return TAG_MATCH

@@ -241,7 +241,7 @@ function PptxWidget({ value, onChange, onPptxSaved, disabled, slug, title }) {
   )
 }
 
-export default function SongEditorForm({ values, onChange, disabled, validationErrors = {}, slug = '', onPptxSaved }) {
+export default function SongEditorForm({ values, onChange, disabled, validationErrors = {}, slug = '', onPptxSaved, showAlternateTitles = false }) {
   const { can } = useRole()
   const [tagInput, setTagInput] = useState('')
   const [youtubeWarning, setYoutubeWarning] = useState('')
@@ -365,6 +365,21 @@ export default function SongEditorForm({ values, onChange, disabled, validationE
       </div>
 
       {/* Row 2: Artist (full) */}
+      {showAlternateTitles && (
+        <div className="gc-song-editor-form__field gc-song-editor-form__field--full">
+          <label className="gc-song-editor-form__label" htmlFor="sef-alternate-titles">Alternate titles</label>
+          <textarea
+            id="sef-alternate-titles"
+            className={inputCls('alternateTitlesText')}
+            rows={2}
+            placeholder="One title per line"
+            value={values.alternateTitlesText || ''}
+            onChange={e => handleChange('alternateTitlesText', e.target.value)}
+            disabled={disabled}
+          />
+        </div>
+      )}
+
       <div className="gc-song-editor-form__field gc-song-editor-form__field--full">
         <label className="gc-song-editor-form__label" htmlFor="sef-artist">Artist</label>
         <input

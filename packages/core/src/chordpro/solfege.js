@@ -1,6 +1,8 @@
 // Turkish-style fixed-do solfège mapping for chord display.
 // Letter-based ChordPro stays canonical; this is presentation only.
 
+import { optionalChordInner } from './chordSymbol.js'
+
 const ROOT_TO_SOLFEGE = {
   C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si',
 }
@@ -15,6 +17,8 @@ export function rootToSolfege(rootWithAcc) {
 export function symToSolfege(sym) {
   if (!sym) return sym
   const s = String(sym)
+  const optional = optionalChordInner(s)
+  if (optional) return '(' + symToSolfege(optional) + ')'
   if (s.includes('/')) {
     const [r, b] = s.split('/')
     return symToSolfege(r) + '/' + symToSolfege(b)

@@ -56,7 +56,7 @@ export default function Songbook() {
       out.push({
         ...display,
         hasSelectedLanguage: hasGroupLanguage(group, selectedLanguage),
-        searchTitles: group.variants.map((v) => v.title || '').filter(Boolean),
+        searchTitles: group.variants.flatMap(v => [v.title, ...(v.searchTitles || [])]).filter(Boolean),
         searchTags: Array.from(new Set(group.variants.flatMap((v) => v.tags || []))),
         searchAuthors: Array.from(new Set(group.variants.flatMap((v) => v.authors || []))),
       })

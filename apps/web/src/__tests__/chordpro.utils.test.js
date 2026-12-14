@@ -1,5 +1,21 @@
 import { describe, it, expect } from 'vitest'
-import { parseChordPro, stepsBetween, transposeSym } from '../utils/chordpro'
+import { parseChordPro, stepsBetween, transposeSym, transposeSymPrefer } from '../utils/chordpro'
+import { parseChordProOrLegacy } from '../utils/chordpro/parser'
+import { serializeChordPro } from '../utils/chordpro/serialize'
+import { lintChordPro } from '../utils/chordpro/lint'
+import { formatChord } from '../utils/chordpro/solfege'
+
+it('preserves optional chords in ChordPro, transposition, and solfege', () => {
+  const body = '{start_of_verse}\n[(G)]\n[(C/D)] Words\n{end_of_verse}'
+  const doc = parseChordProOrLegacy(body)
+  expect(doc.sections[0].lines[0].chords).toEqual([{ sym: '(G)', index: 0 }])
+  expect(serializeChordPro(doc)).toContain('[(C/D)] Words')
+  expect(parseChordPro('[(G)]').blocks[0].lines[0].chords[0].sym).toBe('(G)')
+  expect(transposeSym('(G)', 2)).toBe('(A)')
+  expect(transposeSymPrefer('(C/D)', 2)).toBe('(D/E)')
+  expect(formatChord('(C/D)', { style: 'solfege' })).toBe('(Do/Re)')
+  expect(lintChordPro(body).filter(w => w.code === 'warn:unknown_chord')).toEqual([])
+})
 
 describe('stepsBetween', () => {
   it('handles simple up/down and wrap', () => {
