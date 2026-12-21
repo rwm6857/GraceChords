@@ -95,7 +95,8 @@ await buildShellPages([
   { path: '/setlist', label: 'Setlist' },
   { path: '/reading', label: 'Daily Word' },
   { path: '/bundle', label: 'Bundle' },
-  { path: '/download', label: 'Download' }
+  { path: '/download', label: 'Download' },
+  { path: '/worship', label: 'Worship Mode', noindex: true }
 ])
 await buildLegalPages([
   { path: '/privacy', title: 'Privacy Policy', file: 'privacy-policy.md', description: 'How GraceChords handles your data and privacy.' },
@@ -113,7 +114,7 @@ async function buildSongPages(items){
     const { pageTitle, description } = songSearchText(title, item.language)
     const canonical = `${SITE_URL}${item.publicPath}`
     const ld = buildSongLd(title, canonical, item)
-    const body = buildLyricsBody(title, '')
+    const body = buildSongBody(title, description, item)
     const html = buildSeoHtml({ title: pageTitle, description, canonical, ld, body, song: item })
       .replace('</head>', `    ${SONG_FONT_PRELOADS}\n  </head>`)
     const outPath = path.join(docsDir, item.publicPath, 'index.html')
@@ -150,9 +151,10 @@ async function buildShellPages(routes){
   for (const route of routes) {
     const label = route?.label || ''
     const pageTitle = label ? `${label} | GraceChords` : 'GraceChords'
-    const canonical = `${SITE_URL}${route.path}`
+    const canonical = route.noindex ? null : `${SITE_URL}${route.path}`
     const body = `\n      <main>\n        <h1>GraceChords</h1>\n        <p>Loading...</p>\n      </main>\n    `
-    const html = buildSeoHtml({ title: pageTitle, description: genericDescription, canonical, ld: null, body })
+    let html = buildSeoHtml({ title: pageTitle, description: genericDescription, canonical, ld: null, body })
+    if (route.noindex) html = html.replace(/<meta name="robots"[^>]*>/i, '<meta name="robots" content="noindex,follow" />')
     // `<route>.html`, not `<route>/index.html`, for the same reason as the legal
     // pages below: Pages serves it at `/songs` with a 200 instead of a 308 to
     // `/songs/` (~750 ms on mobile for every visit from search or the sitemap).
@@ -187,7 +189,7 @@ async function buildLegalPages(pages){
 
 async function build404Page(){
   const script = `<script>(function(){var p=window.location.pathname+window.location.search+window.location.hash;var t='/?redirect='+encodeURIComponent(p);window.location.replace(t)})();</script>`
-  let html = template
+  let html = template.replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, '')
   if (/<head>/i.test(html)) {
     html = html.replace(/<head>/i, `<head>\n    ${script}`)
   } else {
@@ -267,6 +269,11 @@ function absolutizeAssetPaths(html){
   const hrefRe = new RegExp("href=(['\"])\\\\./", 'g')
   const srcRe = new RegExp("src=(['\"])\\\\./", 'g')
   return html.replace(hrefRe, 'href=$1/').replace(srcRe, 'src=$1/')
+}
+
+function buildSongBody(title, description, item){
+  const metadata = [item.artist, item.default_key, item.tempo ? `${item.tempo} BPM` : null, item.time_signature].filter(Boolean)
+  return `\n      <main>\n        <h1>${escapeHtml(title)}</h1>\n        ${metadata.length ? `<p>${escapeHtml(metadata.join(' · '))}</p>` : ''}\n        <p>${escapeHtml(description)}</p>\n        <p><a href="/songs">GraceChords</a></p>\n      </main>\n    `
 }
 
 function buildLyricsBody(title, text){

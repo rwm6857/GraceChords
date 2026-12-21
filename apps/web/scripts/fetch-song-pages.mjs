@@ -5,7 +5,7 @@ export async function fetchSongPages(supabase) {
   const pageSize = 500
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase.from('songs')
-      .select('id, title, artist, slug, language, song_group_id')
+      .select('id, title, artist, slug, language, song_group_id, default_key, tempo, time_signature')
       .eq('is_deleted', false)
       .eq('status', 'published')
       .order('title')

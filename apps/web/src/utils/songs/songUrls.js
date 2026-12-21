@@ -1,6 +1,13 @@
 export const SONG_SITE_URL = 'https://gracechords.com'
 export const SONG_ROUTES_ASSET = '/song-routes.json'
 
+const LEGACY_SLUGS = new Map([
+  ['10_000_reasons', '10000_reasons'],
+  ['hail_to_the_brightness_of_zions_glad_morning', 'hail_to_the_brightness_of_zion_s_glad_morning'],
+  ['refiners_fire', 'refiner_s_fire'],
+  ['what_a_beautiful_name_intercp_int_l_ver', 'what_a_beautiful_name_intercpver'],
+])
+
 export function songPath(song) {
   if (song?.publicPath) return song.publicPath
   const slug = song?.slug || song?.id
@@ -79,8 +86,11 @@ export function findSongRoute(routes, pathname) {
   if (!match) return undefined
   try {
     const slug = encodeURIComponent(decodeURIComponent(match[2]))
+    const normalized = slug.replace(/-/g, '_')
+    const legacy = LEGACY_SLUGS.get(normalized)
     return routes.get(`${match[1]}${slug}/`)
-      ?? routes.get(`${match[1]}${slug.replace(/-/g, '_')}/`)
+      ?? routes.get(`${match[1]}${normalized}/`)
+      ?? (legacy && routes.get(`${match[1]}${legacy}/`))
   } catch {
     return undefined
   }

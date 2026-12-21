@@ -84,6 +84,7 @@ export async function onRequest(context) {
 
   const responseHeaders = {
     'Content-Type': contentType,
+    'X-Robots-Tag': 'noindex',
     // Allow CDN/browser caching — PPTX files change only on explicit upload
     'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
     ...corsHeaders(),

@@ -9,6 +9,10 @@ const catalog = withSongUrls([
   { slug: 'standalone', language: 'tr' },
   { slug: 'another_song', language: 'en', song_group_id: 'b' },
   { slug: 'another_song_ko', language: 'ko', song_group_id: 'b' },
+  { slug: '10000_reasons', language: 'en' },
+  { slug: 'hail_to_the_brightness_of_zion_s_glad_morning', language: 'en' },
+  { slug: 'refiner_s_fire', language: 'en' },
+  { slug: 'what_a_beautiful_name_intercpver', language: 'en' },
 ])
 const routes = [...songRouteIndex(catalog)]
 
@@ -31,6 +35,10 @@ describe('public song URLs', () => {
     ['/songs/standalone', '/tr/songs/standalone/'],
     ['/songs/another-song/', '/songs/another_song/'],
     ['/songs/another_song_ko/', '/ko/songs/another_song/'],
+    ['/songs/10-000-reasons', '/songs/10000_reasons/'],
+    ['/songs/hail_to_the_brightness_of_zions_glad_morning/', '/songs/hail_to_the_brightness_of_zion_s_glad_morning/'],
+    ['/songs/refiners_fire/', '/songs/refiner_s_fire/'],
+    ['/songs/what-a-beautiful-name-intercp-int-l-ver', '/songs/what_a_beautiful_name_intercpver/'],
   ])('redirects %s directly to %s', async (from, to) => {
     const redirect = await request(from)
     expect(redirect.status).toBe(301)
@@ -43,6 +51,8 @@ describe('public song URLs', () => {
     expect((await request('/song/abba?p=draft')).status).toBe(200)
     expect((await request('/en/songs/standalone')).status).toBe(200)
     expect((await request('/songs/not-in-catalog')).status).toBe(200)
+    expect((await request('/songs/hallelujah')).status).toBe(200)
+    expect((await request('/ko/songs/refiners_fire')).status).toBe(200)
   })
 
   it('gives every linked language the same reciprocal alternates', () => {

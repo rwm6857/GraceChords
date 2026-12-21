@@ -34,6 +34,7 @@ describe('functions/pptx exists check', () => {
     expect(missing.res.status).toBe(404)
     const found = await call('GET', 'deck.pptx', 200)
     expect(found.res.status).toBe(200)
+    expect(found.res.headers.get('X-Robots-Tag')).toBe('noindex')
     expect(await found.res.text()).toBe('deck')
   })
 })
