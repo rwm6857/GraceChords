@@ -5,7 +5,6 @@ import { useIsFocused } from 'expo-router'
 import {
   SONG_STATS_RULES,
   createSongStatsDataSource,
-  createSongStatsPreviewStore,
   createSongStatsRecorder,
   fetchSongStatsEnabled,
   saveSongStatsEnabled,
@@ -40,9 +39,6 @@ export const songStatsData = createSongStatsDataSource({
   storage: AsyncStorage,
   recorder: songStats,
 })
-
-/** Dev-build / admin preview switches (bypass the gate, sample history). */
-export const songStatsPreview = createSongStatsPreviewStore(AsyncStorage)
 
 const currentUserId = () => getCurrentUserSnapshot().user?.id ?? null
 

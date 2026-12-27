@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import {
   SONG_STATS_RULES,
   createSongStatsDataSource,
-  createSongStatsPreviewStore,
   createSongStatsRecorder,
   saveSongStatsEnabled,
   songStatsEnabledFromPreferences,
@@ -45,9 +44,6 @@ export const songStats = createSongStatsRecorder({ client: supabase, storage, uu
 
 /** Cached reads for the Song Stats pages; dropped whenever the recorder reports a change. */
 export const songStatsData = createSongStatsDataSource({ client: supabase, storage, recorder: songStats })
-
-/** Dev-build / admin preview switches (bypass the gate, sample history). */
-export const songStatsPreview = createSongStatsPreviewStore(storage)
 
 let currentUserId = null
 let listening = false

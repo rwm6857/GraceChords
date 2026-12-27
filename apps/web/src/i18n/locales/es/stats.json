@@ -8,7 +8,6 @@
     "12m": "1 año",
     "all": "Siempre"
   },
-  "cardWindow": "Últimos 12 meses",
   "overview": "RESUMEN",
   "summary": {
     "sets": "Repertorios dirigidos",
@@ -54,13 +53,5 @@
     "clear": "Borrar mi historial",
     "turnOff": "Desactivar Setlist Stats",
     "turnOn": "Activar Setlist Stats"
-  },
-  "preview": {
-    "title": "VISTA PREVIA",
-    "hint": "Solo los administradores y las versiones de desarrollo ven estos interruptores.",
-    "bypassGate": "Mostrar antes de {{count}} repertorios",
-    "sample": "Usar datos de ejemplo",
-    "belowGate": "Vista previa: {{done}} de {{count}} repertorios registrados",
-    "sampleBadge": "Mostrando datos de ejemplo"
   }
 }

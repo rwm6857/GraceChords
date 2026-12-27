@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   SONG_STATS_INSIGHT_RULES as R,
-  buildSampleSongStats,
   computeSongStats,
   createSongStatsDataSource,
   formatSongStatsDate,
@@ -286,20 +285,5 @@ describe('createSongStatsDataSource', () => {
     h.setPending([play('offline', 'b', 0, { entry_index: 0 })])
     const data = await h.source.loadPlays('u1')
     expect(data.plays.map((p) => p.performer_session_id)).toEqual(['s1', 'offline'])
-  })
-})
-
-describe('buildSampleSongStats', () => {
-  it('fills every section', () => {
-    const { plays, opens } = buildSampleSongStats(NOW)
-    const s = computeSongStats({ plays, opens, window: '12m', now: NOW })
-    expect(s.gateMet).toBe(true)
-    expect(s.repeatRate).not.toBeNull()
-    expect(s.mostSung.length).toBeGreaterThan(0)
-    expect(s.mostOpened?.length).toBeGreaterThan(0)
-    expect(s.newThisPeriod.length).toBeGreaterThan(0)
-    expect(s.heavyRotation.length).toBeGreaterThan(0)
-    expect(s.resting.length).toBeGreaterThan(0)
-    expect(s.longTime.length).toBeGreaterThan(0)
   })
 })

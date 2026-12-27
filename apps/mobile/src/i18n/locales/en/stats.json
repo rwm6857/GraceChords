@@ -50,13 +50,5 @@
     "clear": "Clear my history",
     "turnOff": "Turn off Setlist Stats",
     "turnOn": "Turn on Setlist Stats"
-  },
-  "preview": {
-    "title": "PREVIEW",
-    "hint": "Only admins and development builds see these switches.",
-    "bypassGate": "Show before {{count}} sets",
-    "sample": "Use sample data",
-    "belowGate": "Preview: {{done}} of {{count}} sets logged",
-    "sampleBadge": "Showing sample data"
   }
 }

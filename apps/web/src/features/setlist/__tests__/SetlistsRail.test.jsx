@@ -59,6 +59,11 @@ describe('SetlistsRail', () => {
     expect(screen.getByText(/1 song\b/)).toBeInTheDocument()
   })
 
+  it('links to Setlist Stats from the saved sets header', () => {
+    renderRail({ setlists: [] })
+    expect(screen.getByRole('link', { name: 'View Setlist Stats' })).toHaveAttribute('href', '/song-stats')
+  })
+
   it('marks the open set as current', () => {
     renderRail()
     const open = screen.getByRole('button', { name: /^Sunday Morning/ })

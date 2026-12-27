@@ -2,10 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { timeAgo } from '@gracechords/core'
-import { Button } from '../../components/ui/layout-kit'
+import { Button, IconButton } from '../../components/ui/layout-kit'
 import { songCountLabel } from './songCountLabel'
-import { DuplicateIcon, EllipsisIcon, PencilIcon, PlusIcon, TrashIcon } from '../../components/Icons'
-import SongStatsCard from '../songStats/SongStatsCard'
+import { DuplicateIcon, EllipsisIcon, PencilIcon, PlusIcon, StatsIcon, TrashIcon } from '../../components/Icons'
 
 // The user's setlists, always on screen at desktop width so switching sets is
 // one click and never a page navigation. Below the split breakpoint the same
@@ -25,7 +24,7 @@ export default function SetlistsRail({
   onDelete,
   onRetry,
 }) {
-  const { t } = useTranslation(['pages', 'common'])
+  const { t } = useTranslation(['pages', 'common', 'stats'])
   const [menuFor, setMenuFor] = useState(null)
   const [renamingId, setRenamingId] = useState(null)
   const [draft, setDraft] = useState('')
@@ -72,8 +71,12 @@ export default function SetlistsRail({
       ref={railRef}
       aria-label={t('setlist.savedSets')}
     >
-      <div className="gc-rail-head">{t('setlist.savedSets')}</div>
-      <SongStatsCard />
+      <div className="gc-rail-head gc-rail-head--with-action">
+        <span>{t('setlist.savedSets')}</span>
+        <IconButton as={Link} to="/song-stats" variant="ghost" label={t('stats:view')} title={t('stats:view')}>
+          <StatsIcon />
+        </IconButton>
+      </div>
       <div className="gc-rail-controls">
         <Button variant="primary" size="sm" fullWidth iconLeft={<PlusIcon />} onClick={onCreate}>
           {t('setlist.newSet')}

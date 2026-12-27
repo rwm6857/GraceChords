@@ -1,48 +1,4 @@
-/* Song Stats: the setlists-rail card, the detail page and the About dialog. */
-
-.gc-stats-card {
-  margin: 0 var(--space-2) var(--space-3);
-}
-
-.gc-stats-card__link {
-  display: block;
-  padding: var(--space-3);
-  border: 1px solid var(--gc-separator);
-  border-radius: var(--radius-lg);
-  background: var(--gc-surface-1);
-  color: inherit;
-  text-decoration: none;
-}
-
-.gc-stats-card__link:hover {
-  background: var(--gc-surface-2);
-}
-
-.gc-stats-card__link:focus-visible {
-  outline: 2px solid var(--gc-primary);
-  outline-offset: 2px;
-}
-
-.gc-stats-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-  color: var(--gc-text-tertiary);
-}
-
-.gc-stats-card__title {
-  display: block;
-  font-weight: 600;
-  color: var(--gc-text);
-}
-
-.gc-stats-card__note {
-  display: block;
-  font-size: var(--gc-font-cap);
-  color: var(--gc-text-secondary);
-}
+/* Song Stats: the detail page and the About dialog. */
 
 .gc-stats-summary {
   margin: 0;
@@ -177,14 +133,6 @@
 
 .gc-stats-footer .gc-linkbtn {
   font-size: var(--gc-font-sub);
-}
-
-.gc-stats-preview label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: fit-content;
-  margin-bottom: var(--space-2);
 }
 
 .gc-stats-about p {
