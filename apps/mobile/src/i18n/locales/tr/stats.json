@@ -50,13 +50,5 @@
     "clear": "Geçmişimi temizle",
     "turnOff": "Setlist Stats'i kapat",
     "turnOn": "Setlist Stats'i aç"
-  },
-  "preview": {
-    "title": "ÖNİZLEME",
-    "hint": "Bu anahtarları yalnızca yöneticiler ve geliştirme sürümleri görür.",
-    "bypassGate": "{{count}} setten önce göster",
-    "sample": "Örnek veri kullan",
-    "belowGate": "Önizleme: {{count}} setin {{done}} tanesi kaydedildi",
-    "sampleBadge": "Örnek veri gösteriliyor"
   }
 }

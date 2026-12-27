@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, Switch, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -42,7 +42,7 @@ export default function SongStatsScreen() {
   const [range, setRange] = useState<SongStatsWindow>(SONG_STATS_DEFAULT_WINDOW)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const { status, insights, visible, preview, reload } = useSongStatsInsights(range)
+  const { status, insights, visible, reload } = useSongStatsInsights(range)
   const collecting = isSongStatsEnabled()
 
   const date = (d: string) => formatSongStatsDate(d, i18n.language)
@@ -160,12 +160,6 @@ export default function SongStatsScreen() {
     return renderStats()
   }
 
-  const previewNote = preview.sample
-    ? tx('preview.sampleBadge')
-    : insights && visible && !insights.gateMet
-      ? tx('preview.belowGate', { done: insights.totalSessions, count: R.gateSessions })
-      : null
-
   return (
     <Screen edges={['left', 'right']}>
       <ScrollView
@@ -200,11 +194,6 @@ export default function SongStatsScreen() {
             {tx('title')}
           </Text>
 
-          {previewNote ? (
-            <Text style={[hint, { paddingHorizontal: t.spacing.xs, paddingBottom: t.spacing.sm }]}>
-              {previewNote}
-            </Text>
-          ) : null}
           {!collecting ? (
             <Text style={[hint, { paddingHorizontal: t.spacing.xs, paddingBottom: t.spacing.sm }]}>
               {tx('off')}
@@ -220,40 +209,6 @@ export default function SongStatsScreen() {
           ) : null}
 
           {renderBody()}
-
-          {preview.canPreview ? (
-            <>
-              <SectionHeader label={tx('preview.title')} />
-              <Card>
-                <ListRow
-                  title={tx('preview.bypassGate', { count: R.gateSessions })}
-                  trailing={
-                    <Switch
-                      value={preview.bypassGate}
-                      onValueChange={(v) => preview.set({ bypassGate: v })}
-                      trackColor={{ true: t.colors.accent }}
-                      accessibilityLabel={tx('preview.bypassGate', { count: R.gateSessions })}
-                    />
-                  }
-                />
-                <ListRow
-                  title={tx('preview.sample')}
-                  isLast
-                  trailing={
-                    <Switch
-                      value={preview.sample}
-                      onValueChange={(v) => preview.set({ sample: v })}
-                      trackColor={{ true: t.colors.accent }}
-                      accessibilityLabel={tx('preview.sample')}
-                    />
-                  }
-                />
-              </Card>
-              <Text style={[hint, { paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm }]}>
-                {tx('preview.hint')}
-              </Text>
-            </>
-          ) : null}
 
           <Pressable
             onPress={() => setAboutOpen(true)}

@@ -1,37 +1,17 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  buildSampleSongStats,
   computeSongStats,
-  hasMinRole,
   type SongStatsPlayData,
   type SongStatsWindow,
 } from '@gracechords/core'
 import { useCurrentUser } from './currentUser'
-import { useUserRole } from './useUserRole'
-import { songStatsData, songStatsPreview } from './songStats'
+import { songStatsData } from './songStats'
 
 type Status = 'loading' | 'ready' | 'error'
-
-/**
- * Admins and dev builds can preview Song Stats below the 10-set gate and with
- * sample history. Nobody else sees the switches.
- */
-export function useSongStatsPreview() {
-  const { role } = useUserRole()
-  const canPreview = __DEV__ || hasMinRole(role, 'admin')
-  const state = useSyncExternalStore(songStatsPreview.subscribe, songStatsPreview.get)
-  return {
-    canPreview,
-    bypassGate: canPreview && state.bypassGate,
-    sample: canPreview && state.sample,
-    set: songStatsPreview.set,
-  }
-}
 
 /** Load and compute the signed-in user's Song Stats from their play log. */
 export function useSongStatsInsights(window: SongStatsWindow) {
   const userId = useCurrentUser()?.id ?? null
-  const preview = useSongStatsPreview()
 
   const [plays, setPlays] = useState<{ status: Status; data: SongStatsPlayData | null }>({
     status: 'loading',
@@ -47,10 +27,6 @@ export function useSongStatsInsights(window: SongStatsWindow) {
     let alive = true
     const at = Date.now()
     setNow(at)
-    if (preview.sample) {
-      setPlays({ status: 'ready', data: { plays: buildSampleSongStats(at).plays, titles: {} } })
-      return
-    }
     if (!userId) {
       setPlays({ status: 'ready', data: { plays: [], titles: {} } })
       return
@@ -63,7 +39,7 @@ export function useSongStatsInsights(window: SongStatsWindow) {
     return () => {
       alive = false
     }
-  }, [userId, preview.sample, token])
+  }, [userId, token])
 
   const insights = useMemo(() => {
     if (!plays.data) return null
@@ -78,17 +54,15 @@ export function useSongStatsInsights(window: SongStatsWindow) {
   /** Pull-to-refresh: bypass the day-long cache. Resolves when done; never throws. */
   const reload = useCallback(async () => {
     setNow(Date.now())
-    if (preview.sample || !userId) return
+    if (!userId) return
     const data = await songStatsData.loadPlays(userId, { force: true }).catch(() => null)
     if (data) setPlays({ status: 'ready', data })
-  }, [preview.sample, userId])
+  }, [userId])
 
   return {
     status: plays.status,
     insights,
-    /** Show the stats: the gate is met, or an admin/dev preview bypasses it. */
-    visible: !!insights && (insights.gateMet || preview.bypassGate),
-    preview,
+    visible: insights?.gateMet === true,
     reload,
   }
 }

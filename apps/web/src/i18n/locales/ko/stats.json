@@ -8,7 +8,6 @@
     "12m": "1년",
     "all": "전체"
   },
-  "cardWindow": "최근 12개월",
   "overview": "개요",
   "summary": {
     "sets": "진행한 셋리스트",
@@ -54,13 +53,5 @@
     "clear": "내 기록 지우기",
     "turnOff": "Setlist Stats 끄기",
     "turnOn": "Setlist Stats 켜기"
-  },
-  "preview": {
-    "title": "미리 보기",
-    "hint": "관리자와 개발 빌드에서만 이 스위치가 보입니다.",
-    "bypassGate": "셋 {{count}}개 전에도 표시",
-    "sample": "샘플 데이터 사용",
-    "belowGate": "미리 보기: 셋 {{count}}개 중 {{done}}개 기록됨",
-    "sampleBadge": "샘플 데이터 표시 중"
   }
 }

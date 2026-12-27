@@ -25,7 +25,7 @@ export default function SongStatsPage() {
   const navigate = useNavigate()
   const [range, setRange] = useState(SONG_STATS_DEFAULT_WINDOW)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const { status, insights, visible, preview, reload } = useSongStatsInsights(range)
+  const { status, insights, visible, reload } = useSongStatsInsights(range)
 
   useEffect(() => {
     if (!loading && !isLoggedIn) navigate('/login')
@@ -115,17 +115,10 @@ export default function SongStatsPage() {
     return renderStats()
   }
 
-  const previewNote = preview.sample
-    ? t('preview.sampleBadge')
-    : insights && visible && !insights.gateMet
-      ? t('preview.belowGate', { done: insights.totalSessions, count: R.gateSessions })
-      : null
-
   return (
     <div className="container gc-stats-page">
       <Helmet><title>{`${t('title')} · GraceChords`}</title></Helmet>
       <h1>{t('title')}</h1>
-      {previewNote ? <p className="gc-stats-note">{previewNote}</p> : null}
       {!isSongStatsEnabled() ? <p className="gc-stats-note">{t('off')}</p> : null}
 
       {visible ? (
@@ -138,29 +131,6 @@ export default function SongStatsPage() {
       ) : null}
 
       {renderBody()}
-
-      {preview.canPreview ? (
-        <section className="gc-stats-section gc-stats-preview">
-          <h2>{t('preview.title')}</h2>
-          <label>
-            <input
-              type="checkbox"
-              checked={preview.bypassGate}
-              onChange={(e) => preview.set({ bypassGate: e.target.checked })}
-            />
-            {t('preview.bypassGate', { count: R.gateSessions })}
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={preview.sample}
-              onChange={(e) => preview.set({ sample: e.target.checked })}
-            />
-            {t('preview.sample')}
-          </label>
-          <p className="gc-stats-note">{t('preview.hint')}</p>
-        </section>
-      ) : null}
 
       <p className="gc-stats-footer">
         <button type="button" className="gc-linkbtn" onClick={() => setAboutOpen(true)}>
